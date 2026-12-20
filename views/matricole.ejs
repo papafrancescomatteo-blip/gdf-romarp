@@ -1,15 +1,16 @@
 <%- include('partials/header') %>
 <h1>Foglio matricole</h1>
 <p class="sub"><%= me.ruolo === 'ufficiale' ? 'Modifica matricola e grado di ogni militare.' : 'Consultazione.' %></p>
+<p><a class="btn sec" href="/matricole.csv">Esporta in Excel (CSV)</a></p>
 <div class="card scroll">
 <table>
-  <thead><tr><th>Grado</th><th>Cognome e nome</th><th>Matricola</th><th>Ruolo</th><% if (me.ruolo === 'ufficiale') { %><th>Modifica</th><% } %></tr></thead>
+  <thead><tr><th>Grado</th><th>Cognome e nome</th><% if (me.ruolo !== 'ufficiale') { %><th>Matricola</th><% } %><th>Ruolo</th><% if (me.ruolo === 'ufficiale') { %><th>Modifica</th><% } %></tr></thead>
   <tbody>
   <% utenti.forEach(function(u){ %>
     <tr>
       <td><div class="grado"><% if (u.grado && u.grado.immagine) { %><img src="<%= u.grado.immagine %>" alt=""><% } %><%= u.grado ? u.grado.nome : '—' %></div></td>
-      <td><%= u.cognome %> <%= u.nome %></td>
-      <td><%= u.matricola || '—' %></td>
+      <td class="nw"><% if (me.ruolo === 'ufficiale') { %><a href="/militare/<%= u._id %>"><%= u.cognome %> <%= u.nome %></a><% } else { %><%= u.cognome %> <%= u.nome %><% } %></td>
+      <% if (me.ruolo !== 'ufficiale') { %><td><%= u.matricola || '—' %></td><% } %>
       <td><span class="tag"><%= u.ruolo %></span></td>
       <% if (me.ruolo === 'ufficiale') { %>
       <td>

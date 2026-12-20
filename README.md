@@ -14,6 +14,8 @@ Node.js + Express + MongoDB (Atlas), deploy su Render.
 - **Provvedimenti**: promozione/degradazione cambiano il grado, il licenziamento disattiva l'account, la sospensione blocca i turni.
 - **Spalline**: file in `public/gradi/` chiamati come il grado (`finanziere-scelto.png`), collegati in automatico.
 
+- **Fascicolo personale** di ogni militare (clic sul nome nel foglio matricole o in Utenti) ed **esportazione del foglio matricole** in CSV per Excel.
+
 ## Avvio in locale
 ```
 cp .env.example .env   # compila MONGODB_URI

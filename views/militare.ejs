@@ -1,0 +1,78 @@
+<%- include('partials/header') %>
+<div class="tessera" style="margin-bottom:20px">
+  <div class="spal"><% if (m.grado && m.grado.immagine) { %><img src="<%= m.grado.immagine %>" alt="Spallina: <%= m.grado.nome %>"><% } else { %><span>Spallina non assegnata</span><% } %></div>
+  <div class="info">
+    <div class="ruolo">Fascicolo personale</div>
+    <div class="nome"><%= nomeCompleto(m) %></div>
+    <div class="gr"><%= m.grado ? m.grado.nome : 'Grado non assegnato' %><%= m.grado && m.grado.categoria ? ' · ' + m.grado.categoria : '' %></div>
+    <div class="mat"><%= m.matricola || 'GF-—' %></div>
+  </div>
+  <div class="azione">
+    <div class="stato <%= inServizio ? 'on' : 'off' %>"><span class="dot"></span><%= inServizio ? 'In servizio' : 'Fuori servizio' %></div>
+    <small><%= m.attivo ? 'Account attivo' : 'Account disattivato' %>, ruolo: <%= m.ruolo %>.<%= m.discordId ? ' Discord collegato.' : ' Discord non collegato.' %></small>
+    <a class="btn sec" style="color:#fff;border-color:rgba(255,255,255,.5)" href="/matricole">Torna al foglio matricole</a>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="stat"><b><%= provv.filter(function(p){ return p.attivo; }).length %></b><span>Provvedimenti attivi</span></div>
+  <div class="stat"><b><%= provv.length %></b><span>Provvedimenti totali</span></div>
+  <div class="stat"><b><%= nTurni %></b><span>Turni conclusi</span></div>
+  <div class="stat"><b class="sm"><%= fmtMin(minTot) %></b><span>Ore di servizio totali</span></div>
+</div>
+
+<div class="card scroll">
+  <h2>Provvedimenti e carriera</h2>
+  <% if (!provv.length) { %><p class="muted">Nessun provvedimento registrato.</p><% } else { %>
+  <table>
+    <thead><tr><th>Data</th><th>Categoria</th><th>Motivo</th><th>Emesso da</th><th>Stato</th></tr></thead>
+    <tbody>
+    <% provv.forEach(function(p){ %>
+      <tr>
+        <td class="nw"><%= d(p.createdAt) %></td>
+        <td class="nw"><span class="tag <%= p.tipo %>"><%= p.categoria %></span><%= p.dataScadenza ? ' fino al ' + d(p.dataScadenza) : '' %></td>
+        <td><%= p.motivo %></td>
+        <td class="nw"><%= nomeCompleto(p.emessoDa) %></td>
+        <td class="nw"><%= p.attivo ? 'Attivo' : 'Chiuso' %></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</div>
+
+<div class="grid">
+  <div class="card scroll">
+    <h2>Ultime gestioni settimanali</h2>
+    <% if (!gest.length) { %><p class="muted">Nessuna gestione registrata.</p><% } else { %>
+    <table>
+      <thead><tr><th>Settimana</th><th>Ore</th><th>Esito</th></tr></thead>
+      <tbody>
+      <% gest.forEach(function(g){ var vo = g.voci.find(function(x){ return String(x.utente) === String(m._id); }); %>
+        <tr><td class="nw"><%= d(g.settimana) %></td><td><%= vo ? vo.ore : '' %></td><td><%= vo ? vo.esito : '' %></td></tr>
+      <% }) %>
+      </tbody>
+    </table>
+    <% } %>
+  </div>
+  <div class="card scroll">
+    <h2>Ultimi turni</h2>
+    <% if (!turni.length) { %><p class="muted">Nessun turno svolto.</p><% } else { %>
+    <table>
+      <thead><tr><th>Inizio</th><th>Durata</th></tr></thead>
+      <tbody>
+      <% turni.forEach(function(t){ %>
+        <tr><td class="nw"><%= dt(t.inizio) %></td><td><%= t.fine ? fmtMin(t.durataMin) : 'in corso' %></td></tr>
+      <% }) %>
+      </tbody>
+    </table>
+    <% } %>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Cronologia delle modifiche</h2>
+  <% if (!logs.length) { %><p class="muted">Nessuna modifica registrata.</p><% } %>
+  <% logs.forEach(function(l){ %><p style="margin:0 0 6px"><small class="muted"><%= dt(l.createdAt) %></small> &nbsp;<%= nomeCompleto(l.autore) %>: <%= l.descrizione %></p><% }) %>
+</div>
+<%- include('partials/footer') %>

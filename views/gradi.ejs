@@ -33,9 +33,9 @@
       <td>
         <form method="post" action="/gradi/<%= g._id %>" class="row" style="margin:0;flex-wrap:nowrap">
           <input type="hidden" name="_csrf" value="<%= csrf %>">
-          <input name="nome" value="<%= g.nome %>" required>
+          <input name="nome" value="<%= g.nome %>" required style="width:170px">
           <input type="number" name="ordine" value="<%= g.ordine %>" style="width:80px">
-          <input name="immagine" value="<%= g.immagine %>" placeholder="/gradi/nome.png">
+          <input name="immagine" value="<%= g.immagine %>" placeholder="/gradi/nome.png" style="width:190px">
           <button>Salva</button>
         </form>
       </td>

@@ -5,32 +5,29 @@
   const pct = Math.min(100, Math.round((minSettimana / target) * 100));
 %>
 <div class="tessera">
-  <div class="spal"><% if (me.grado && me.grado.immagine) { %><img src="<%= me.grado.immagine %>" alt="<%= me.grado.nome %>"><% } else { %><span class="muted" style="font-size:.75rem;text-align:center">spallina</span><% } %></div>
+  <div class="spal"><% if (me.grado && me.grado.immagine) { %><img src="<%= me.grado.immagine %>" alt="Spallina: <%= me.grado.nome %>"><% } else { %><span>Spallina non assegnata</span><% } %></div>
   <div class="info">
-    <div class="muted" style="text-transform:uppercase;letter-spacing:1px;font-size:.72rem"><%= ruoloNome %></div>
+    <div class="ruolo"><%= ruoloNome %></div>
     <div class="nome"><%= nomeCompleto(me) %></div>
-    <div><%= me.grado ? me.grado.nome : 'Grado non assegnato' %></div>
+    <div class="gr"><%= me.grado ? me.grado.nome : 'Grado non assegnato' %></div>
     <div class="mat"><%= me.matricola || 'GF-—' %></div>
   </div>
   <% if (me.ruolo !== 'prefettura') { %>
   <div class="azione">
-    <span class="stato <%= turno ? 'on' : 'off' %>"><span class="dot"></span><%= turno ? 'In servizio' : 'Fuori servizio' %></span>
+    <div class="stato <%= turno ? 'on' : 'off' %>"><span class="dot"></span><%= turno ? 'In servizio' : 'Fuori servizio' %></div>
     <% if (turno) { %><div class="timer" id="timer" data-start="<%= turno.inizio.toISOString() %>">00:00:00</div><% } %>
     <form method="post" action="/turno/<%= turno ? 'fine' : 'inizio' %>">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <button class="btn-big <%= turno ? 'btn-stop' : '' %>" style="width:100%"><%= turno ? 'Termina turno' : 'Inizia turno' %></button>
     </form>
-    <% if (discordOn && !me.discordId) { %><small class="muted">ID Discord non collegato: chiedi a un ufficiale per ricevere il ruolo in automatico.</small><% } %>
+    <% if (discordOn && !me.discordId) { %><small>ID Discord non collegato: chiedi a un ufficiale per ricevere il ruolo in automatico.</small><% } %>
+  </div>
+  <div class="tfoot">
+    <span>Ore di servizio questa settimana</span><strong><%= fmtMin(minSettimana) %></strong>
+    <div class="bar"><i style="width:<%= pct %>%"></i></div>
   </div>
   <% } %>
 </div>
-
-<% if (me.ruolo !== 'prefettura') { %>
-<div class="card">
-  <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Ore di servizio questa settimana</h2><strong><%= fmtMin(minSettimana) %></strong></div>
-  <div class="bar" style="margin-top:12px"><i style="width:<%= pct %>%"></i></div>
-</div>
-<% } %>
 
 <% if (me.ruolo === 'finanziere') { %>
 <div class="grid">
@@ -40,7 +37,7 @@
     <% provvedimenti.forEach(function(p){ %>
       <p><span class="tag <%= p.tipo %>"><%= p.categoria %></span> <%= p.motivo %><br><small class="muted"><%= d(p.createdAt) %><%= p.dataScadenza ? ' · fino al ' + d(p.dataScadenza) : '' %></small></p>
     <% }) %>
-    <a href="/provvedimenti">Storico completo →</a>
+    <a href="/provvedimenti">Storico completo</a>
   </div>
   <div class="card">
     <h2>Supervisione allievi</h2>
@@ -78,15 +75,17 @@
   <div class="stat"><b><%= nFinanzieri %></b><span>Finanzieri attivi</span></div>
   <div class="stat"><b><%= inServizio %></b><span>In servizio ora</span></div>
   <div class="stat"><b><%= nProvvAttivi %></b><span>Provvedimenti attivi</span></div>
-  <div class="stat"><b><%= ultimaGestione ? d(ultimaGestione.settimana) : '—' %></b><span>Ultima gestione</span></div>
+  <div class="stat"><b class="sm"><%= ultimaGestione ? d(ultimaGestione.settimana) : '—' %></b><span>Ultima gestione</span></div>
 </div>
 <div class="grid">
   <div class="card">
     <h2>Azioni rapide</h2>
-    <p><a class="btn" href="/gestioni/nuova">Nuova gestione settimanale</a></p>
-    <p><a class="btn sec" href="/provvedimenti">Applica provvedimento</a></p>
-    <p><a class="btn sec" href="/turni">Chi è in servizio</a></p>
-    <p><a class="btn sec" href="/matricole">Foglio matricole</a></p>
+    <div class="actions">
+      <a class="btn" href="/gestioni/nuova">Nuova gestione settimanale</a>
+      <a class="btn sec" href="/provvedimenti">Applica provvedimento</a>
+      <a class="btn sec" href="/turni">Chi è in servizio</a>
+      <a class="btn sec" href="/matricole">Foglio matricole</a>
+    </div>
   </div>
   <div class="card">
     <h2>Da controllare</h2>
@@ -97,7 +96,7 @@
     <% if (scadute.length) { %>
       <p><strong>Provvedimenti scaduti ancora attivi:</strong></p>
       <% scadute.forEach(function(p){ %><p><span class="tag <%= p.tipo %>"><%= p.categoria %></span> <%= nomeCompleto(p.utente) %> · scaduto il <%= d(p.dataScadenza) %></p><% }) %>
-      <a href="/provvedimenti">Vai ai provvedimenti →</a>
+      <a href="/provvedimenti">Vai ai provvedimenti</a>
     <% } %>
   </div>
 </div>
@@ -105,7 +104,7 @@
   <h2>Ultime attività</h2>
   <% if (!logs.length) { %><p class="muted">Nessuna attività.</p><% } %>
   <% logs.forEach(function(l){ %><p><small class="muted"><%= dt(l.createdAt) %></small> · <%= nomeCompleto(l.autore) %>: <%= l.descrizione %></p><% }) %>
-  <a href="/logs">Registro completo →</a>
+  <a href="/logs">Registro completo</a>
 </div>
 
 <% } else { %>

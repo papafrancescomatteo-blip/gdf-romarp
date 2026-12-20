@@ -316,6 +316,7 @@ app.get(
       data.nProvvAttivi = await Provvedimento.countDocuments({ attivo: true });
       data.inServizio = await Turno.countDocuments({ fine: null });
       data.ultimaGestione = await Gestione.findOne().sort({ settimana: -1 });
+      data.mancanti = [];
       data.logs = await Log.find().sort({ createdAt: -1 }).limit(6).populate('autore bersaglio');
       // finanzieri senza gestione nell'ultima settimana registrata
       if (data.ultimaGestione) {
@@ -429,6 +430,50 @@ app.post(
     if (cambi.length) await log(req, 'matricola_modificata', `${nomeU(u)}: ${cambi.join('; ')}`, u._id);
     flash(req, 'Scheda aggiornata.');
     res.redirect('/matricole');
+  })
+);
+
+app.get(
+  '/matricole.csv',
+  need('ufficiale', 'prefettura'),
+  ah(async (req, res) => {
+    const utenti = await User.find({ attivo: true }).populate('grado');
+    utenti.sort((a, b) => (b.grado?.ordine || 0) - (a.grado?.ordine || 0) || a.cognome.localeCompare(b.cognome));
+    const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const righe = [['Matricola', 'Cognome', 'Nome', 'Grado', 'Categoria', 'Ruolo']].concat(
+      utenti.map((u) => [u.matricola, u.cognome, u.nome, u.grado?.nome || '', u.grado?.categoria || '', u.ruolo])
+    );
+    res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="foglio-matricole.csv"' });
+    res.send('\ufeff' + righe.map((r) => r.map(q).join(';')).join('\r\n'));
+  })
+);
+
+app.get(
+  '/militare/:id',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.redirect('/matricole');
+    const m = await User.findById(req.params.id).populate('grado');
+    if (!m) return res.redirect('/matricole');
+    const [provv, gest, turni, logs, aperto, tot] = await Promise.all([
+      Provvedimento.find({ utente: m._id }).sort({ createdAt: -1 }).populate('emessoDa', 'nome cognome'),
+      Gestione.find({ 'voci.utente': m._id }).sort({ settimana: -1 }).limit(12),
+      Turno.find({ utente: m._id }).sort({ inizio: -1 }).limit(10),
+      Log.find({ bersaglio: m._id }).sort({ createdAt: -1 }).limit(30).populate('autore', 'nome cognome username'),
+      Turno.findOne({ utente: m._id, fine: null }),
+      Turno.aggregate([{ $match: { utente: m._id, fine: { $ne: null } } }, { $group: { _id: null, min: { $sum: '$durataMin' }, n: { $sum: 1 } } }]),
+    ]);
+    res.render('militare', {
+      title: nomeU(m),
+      m,
+      provv,
+      gest,
+      turni,
+      logs,
+      inServizio: !!aperto,
+      minTot: tot[0]?.min || 0,
+      nTurni: tot[0]?.n || 0,
+    });
   })
 );
 

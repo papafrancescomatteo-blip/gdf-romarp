@@ -27,7 +27,7 @@
   <tbody>
   <% utenti.forEach(function(u){ %>
     <tr>
-      <td><strong><%= u.cognome %> <%= u.nome %></strong><br><small class="muted"><%= u.username %></small></td>
+      <td><strong><a href="/militare/<%= u._id %>"><%= u.cognome %> <%= u.nome %></a></strong><br><small class="muted"><%= u.username %></small></td>
       <td><%= u.grado ? u.grado.nome : '—' %></td>
       <td>
         <form method="post" action="/utenti/<%= u._id %>/ruolo" class="inline">
