@@ -1,0 +1,66 @@
+<%- include('partials/header') %>
+<header class="pagehead">
+  <div>
+    <h1><%= cfg.titolo %></h1>
+    <p class="sub"><%= cfg.sub %></p>
+  </div>
+  <% if (me.ruolo === 'ufficiale') { %><a class="btn" href="#nuovo">Aggiungi documento</a><% } %>
+</header>
+
+<% if (!links.length) { %>
+  <div class="vuoto">
+    <b><%= cfg.vuoto %></b>
+    <% if (me.ruolo === 'ufficiale') { %><span>Aggiungi il primo documento con il modulo in fondo alla pagina.</span><% } else { %><span>Gli ufficiali li pubblicheranno qui.</span><% } %>
+  </div>
+<% } %>
+
+<div class="docs">
+<% links.forEach(function(l){ %>
+  <article class="doc">
+    <div class="doc-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 2h8l5 5v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z"/><path d="M14 2v5h5M8 12h8M8 16h6"/></svg></div>
+    <div class="doc-body">
+      <h3><%= l.titolo %></h3>
+      <% if (l.descrizione) { %><p><%= l.descrizione %></p><% } %>
+      <div class="doc-act">
+        <a class="btn" href="<%= l.url %>" target="_blank" rel="noopener noreferrer">Apri documento</a>
+        <% if (me.ruolo === 'ufficiale') { %>
+        <details>
+          <summary>Modifica</summary>
+          <form method="post" action="/direttive/<%= l._id %>">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <div class="row">
+              <div><label>Titolo</label><input name="titolo" value="<%= l.titolo %>" required></div>
+              <div><label>Link</label><input name="url" value="<%= l.url %>" required></div>
+              <div style="max-width:90px"><label>Ordine</label><input type="number" name="ordine" value="<%= l.ordine %>"></div>
+            </div>
+            <div class="row"><div><label>Descrizione</label><input name="descrizione" value="<%= l.descrizione %>"></div></div>
+            <button>Salva modifiche</button>
+          </form>
+          <form method="post" action="/direttive/<%= l._id %>/elimina" onsubmit="return confirm('Eliminare questo documento?')">
+            <input type="hidden" name="_csrf" value="<%= csrf %>"><button class="danger">Elimina documento</button>
+          </form>
+        </details>
+        <% } %>
+      </div>
+    </div>
+  </article>
+<% }) %>
+</div>
+
+<% if (me.ruolo === 'ufficiale') { %>
+<div class="card" id="nuovo">
+  <h2>Aggiungi in «<%= cfg.titolo %>»</h2>
+  <form method="post" action="/direttive">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <input type="hidden" name="sezione" value="<%= sezione %>">
+    <div class="row">
+      <div><label>Titolo</label><input name="titolo" required></div>
+      <div><label>Link (Google Docs)</label><input name="url" placeholder="https://docs.google.com/..." required></div>
+      <div style="max-width:90px"><label>Ordine</label><input type="number" name="ordine" value="0"></div>
+    </div>
+    <div class="row"><div><label>Descrizione (facoltativa)</label><input name="descrizione"></div></div>
+    <button>Aggiungi documento</button>
+  </form>
+</div>
+<% } %>
+<%- include('partials/footer') %>

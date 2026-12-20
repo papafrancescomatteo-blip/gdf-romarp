@@ -33,3 +33,8 @@ Al primo avvio viene creato un ufficiale (`ADMIN_USERNAME`/`ADMIN_PASSWORD`, opp
 
 ## Spalline
 Metti le immagini in `public/gradi/` (vanno committate su GitHub: il disco di Render non è persistente) e imposta il percorso dalla pagina **Gradi**.
+
+## Struttura del menu
+- **Documenti**: Direttive operative (`/direttive`), Linee guida (`/linee-guida`, solo ufficiali e prefettura), Supervisione allievi (link al modulo, per i finanzieri).
+- **Personale**: Foglio matricole, Gestioni settimanali, Provvedimenti.
+- **Servizio** e **Amministrazione** (solo ufficiali): turni, utenti, gradi e spalline, registro, impostazioni.

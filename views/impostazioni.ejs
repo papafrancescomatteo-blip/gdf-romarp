@@ -3,7 +3,7 @@
 
 <div class="card">
   <h2>Supervisione allievi</h2>
-  <p class="sub">Link del modulo (es. Google Form) che i finanzieri vedranno in home.</p>
+  <p class="sub">Link del modulo (es. Google Form) che i finanzieri trovano nel menu (Supervisione allievi) e in home.</p>
   <form method="post" action="/impostazioni">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <div class="row"><div><label>Link del modulo</label><input name="supervisioneUrl" value="<%= supervisioneUrl %>" placeholder="https://forms.gle/..."></div></div>

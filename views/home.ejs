@@ -4,6 +4,19 @@
   const target = 1200; // obiettivo ore settimanali di riferimento: 20h
   const pct = Math.min(100, Math.round((minSettimana / target) * 100));
 %>
+<%
+  const I = {
+    doc: '<path d="M6 2h8l5 5v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z"/><path d="M14 2v5h5M8 12h8M8 16h8"/>',
+    book: '<path d="M4 4a2 2 0 0 1 2-2h13v17H6a2 2 0 0 0-2 2z"/><path d="M4 21a2 2 0 0 1 2-2h13v3H6a2 2 0 0 1-2-2z"/>',
+    form: '<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+    id: '<rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="9" cy="11" r="2.2"/><path d="M6 16c.6-1.6 1.8-2.4 3-2.4s2.4.8 3 2.4M15 10h3M15 14h3"/>',
+    week: '<rect x="3" y="4" width="18" height="17" rx="1"/><path d="M3 9h18M8 2v4M16 2v4M7 13h3M7 17h3M13 13h4"/>',
+    alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>'
+  };
+  const tile = function(href, ico, t, sub, ext){ return '<a class="tile" href="' + href + '"' + (ext ? ' target="_blank" rel="noopener noreferrer"' : '') + '><svg viewBox="0 0 24 24" aria-hidden="true">' + I[ico] + '</svg><span><b>' + t + '</b><small>' + sub + '</small></span></a>'; };
+%>
 <div class="tessera">
   <div class="spal"><% if (me.grado && me.grado.immagine) { %><img src="<%= me.grado.immagine %>" alt="Spallina: <%= me.grado.nome %>"><% } else { %><span>Spallina non assegnata</span><% } %></div>
   <div class="info">
@@ -30,44 +43,43 @@
 </div>
 
 <% if (me.ruolo === 'finanziere') { %>
+<div class="tiles">
+  <%- tile('/direttive', 'doc', 'Direttive operative', nDirettive ? nDirettive + (nDirettive === 1 ? ' documento' : ' documenti') : 'Nessun documento') %>
+  <% if (supervisioneUrl) { %><%- tile(supervisioneUrl, 'form', 'Supervisione allievi', 'Apri il modulo di invio', true) %>
+  <% } else { %><div class="tile off"><svg viewBox="0 0 24 24" aria-hidden="true"><%- I.form %></svg><span><b>Supervisione allievi</b><small>Modulo non ancora configurato</small></span></div><% } %>
+  <%- tile('/provvedimenti', 'alert', 'I miei provvedimenti', provvedimenti.length ? provvedimenti.length + ' attivi' : 'Nessuno attivo') %>
+</div>
+
 <div class="grid">
   <div class="card">
+    <h2>Le mie ultime gestioni settimanali</h2>
+    <% if (!gestioni.length) { %><p class="muted">Nessuna gestione ancora registrata.</p><% } else { %>
+    <div class="scroll"><table>
+      <thead><tr><th>Settimana</th><th>Ore</th><th>Esito</th><th>Note</th></tr></thead>
+      <tbody>
+      <% gestioni.forEach(function(g){ %>
+        <tr><td class="nw">Dal <%= d(g.settimana) %></td><td><%= g.voce.ore %></td><td><span class="tag"><%= g.voce.esito %></span></td><td><%= g.voce.note || '' %></td></tr>
+      <% }) %>
+      </tbody>
+    </table></div>
+    <% } %>
+  </div>
+  <div class="card">
     <h2>Avvertimenti e sospensioni attivi</h2>
-    <% if (!provvedimenti.length) { %><p class="muted">Nessun provvedimento attivo.</p><% } %>
+    <% if (!provvedimenti.length) { %><p class="muted">Nessun provvedimento attivo: sei in regola.</p><% } %>
     <% provvedimenti.forEach(function(p){ %>
       <p><span class="tag <%= p.tipo %>"><%= p.categoria %></span> <%= p.motivo %><br><small class="muted"><%= d(p.createdAt) %><%= p.dataScadenza ? ' · fino al ' + d(p.dataScadenza) : '' %></small></p>
     <% }) %>
-    <a href="/provvedimenti">Storico completo</a>
-  </div>
-  <div class="card">
-    <h2>Supervisione allievi</h2>
-    <% if (supervisioneUrl) { %>
-      <p>Compila il modulo per inviare la supervisione degli allievi.</p>
-      <a class="btn" href="<%= supervisioneUrl %>" target="_blank" rel="noopener noreferrer">Invia supervisione</a>
-    <% } else { %><p class="muted">Il modulo non è ancora stato configurato dagli ufficiali.</p><% } %>
   </div>
 </div>
 
 <div class="card">
-  <h2>Le mie ultime gestioni settimanali</h2>
-  <% if (!gestioni.length) { %><p class="muted">Nessuna gestione ancora registrata.</p><% } else { %>
-  <div class="scroll"><table>
-    <thead><tr><th>Settimana</th><th>Ore</th><th>Esito</th><th>Note</th></tr></thead>
-    <tbody>
-    <% gestioni.forEach(function(g){ %>
-      <tr><td>Settimana del <%= d(g.settimana) %></td><td><%= g.voce.ore %></td><td><span class="tag"><%= g.voce.esito %></span></td><td><%= g.voce.note || '' %></td></tr>
-    <% }) %>
-    </tbody>
-  </table></div>
-  <% } %>
-</div>
-
-<div class="card">
-  <h2>Direttive operative</h2>
+  <h2>Ultime direttive operative</h2>
   <% if (!direttive.length) { %><p class="muted">Nessuna direttiva pubblicata.</p><% } %>
   <% direttive.forEach(function(l){ %>
-    <div class="link-item"><div><a href="<%= l.url %>" target="_blank" rel="noopener noreferrer"><%= l.titolo %></a><br><small class="muted"><%= l.descrizione %></small></div></div>
+    <div class="link-item"><div><a href="<%= l.url %>" target="_blank" rel="noopener noreferrer"><strong><%= l.titolo %></strong></a><% if (l.descrizione) { %><br><small class="muted"><%= l.descrizione %></small><% } %></div></div>
   <% }) %>
+  <% if (nDirettive > direttive.length) { %><p><a href="/direttive">Vedi tutte le direttive (<%= nDirettive %>)</a></p><% } %>
 </div>
 
 <% } else if (me.ruolo === 'ufficiale') { %>
@@ -77,16 +89,15 @@
   <div class="stat"><b><%= nProvvAttivi %></b><span>Provvedimenti attivi</span></div>
   <div class="stat"><b class="sm"><%= ultimaGestione ? d(ultimaGestione.settimana) : '—' %></b><span>Ultima gestione</span></div>
 </div>
+<div class="tiles">
+  <%- tile('/gestioni/nuova', 'plus', 'Nuova gestione settimanale', 'Ore già calcolate dai turni') %>
+  <%- tile('/provvedimenti', 'alert', 'Applica un provvedimento', 'Avvertimenti, sospensioni, promozioni') %>
+  <%- tile('/direttive', 'doc', 'Direttive operative', 'Aggiorna i link ai documenti') %>
+  <%- tile('/linee-guida', 'book', 'Linee guida', 'Regolamento del corpo') %>
+  <%- tile('/matricole', 'id', 'Foglio matricole', 'Matricole e gradi') %>
+  <%- tile('/turni', 'clock', 'Turni in corso', inServizio + ' in servizio ora') %>
+</div>
 <div class="grid">
-  <div class="card">
-    <h2>Azioni rapide</h2>
-    <div class="actions">
-      <a class="btn" href="/gestioni/nuova">Nuova gestione settimanale</a>
-      <a class="btn sec" href="/provvedimenti">Applica provvedimento</a>
-      <a class="btn sec" href="/turni">Chi è in servizio</a>
-      <a class="btn sec" href="/matricole">Foglio matricole</a>
-    </div>
-  </div>
   <div class="card">
     <h2>Da controllare</h2>
     <% if (mancanti && mancanti.length) { %>
@@ -99,28 +110,27 @@
       <a href="/provvedimenti">Vai ai provvedimenti</a>
     <% } %>
   </div>
-</div>
-<div class="card">
+  <div class="card">
   <h2>Ultime attività</h2>
   <% if (!logs.length) { %><p class="muted">Nessuna attività.</p><% } %>
   <% logs.forEach(function(l){ %><p><small class="muted"><%= dt(l.createdAt) %></small> · <%= nomeCompleto(l.autore) %>: <%= l.descrizione %></p><% }) %>
   <a href="/logs">Registro completo</a>
+  </div>
 </div>
 
 <% } else { %>
 <div class="stats">
   <div class="stat"><b><%= nFinanzieri %></b><span>Finanzieri in organico</span></div>
 </div>
-<div class="grid">
-  <div class="card"><h2>Consultazione</h2>
-    <p><a class="btn" href="/direttive">Linee guida e direttive</a></p>
-    <p><a class="btn sec" href="/gestioni">Ultime 3 gestioni settimanali</a></p>
-    <p><a class="btn sec" href="/matricole">Foglio matricole</a></p>
-  </div>
-  <div class="card"><h2>Ultime gestioni</h2>
-    <% if (!gestioni.length) { %><p class="muted">Nessuna gestione registrata.</p><% } %>
-    <% gestioni.forEach(function(g){ %><p>Settimana del <strong><%= d(g.settimana) %></strong> · <%= g.voci.length %> finanzieri</p><% }) %>
-  </div>
+<div class="tiles">
+  <%- tile('/linee-guida', 'book', 'Linee guida', 'Regolamento del corpo') %>
+  <%- tile('/direttive', 'doc', 'Direttive operative', 'Disposizioni in vigore') %>
+  <%- tile('/gestioni', 'week', 'Gestioni settimanali', 'Le ultime 3 settimane') %>
+  <%- tile('/matricole', 'id', 'Foglio matricole', 'Organico e gradi') %>
+</div>
+<div class="card"><h2>Ultime gestioni</h2>
+  <% if (!gestioni.length) { %><p class="muted">Nessuna gestione registrata.</p><% } %>
+  <% gestioni.forEach(function(g){ %><p>Settimana del <strong><%= d(g.settimana) %></strong> · <%= g.voci.length %> finanzieri</p><% }) %>
 </div>
 <% } %>
 

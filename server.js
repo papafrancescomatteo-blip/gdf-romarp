@@ -94,6 +94,14 @@ const log = (req, azione, descrizione, bersaglio = null) =>
 const getSetting = async (key) => (await Setting.findOne({ key }))?.value || '';
 const setSetting = (key, value) => Setting.findOneAndUpdate({ key }, { value }, { upsert: true });
 const isUrl = (s) => /^https?:\/\/\S+$/i.test(s || '');
+
+// link al modulo di supervisione, mostrato nel menu dei finanzieri
+app.use(
+  ah(async (req, res, next) => {
+    res.locals.supervisioneUrl = req.user && req.user.ruolo === 'finanziere' ? await getSetting('supervisioneUrl') : '';
+    next();
+  })
+);
 const tempPassword = () => crypto.randomBytes(5).toString('hex');
 const nomeU = (u) => (u ? `${u.nome} ${u.cognome}`.trim() || u.username : '—');
 
@@ -310,7 +318,8 @@ app.get(
       }));
       data.provvedimenti = await Provvedimento.find({ utente: req.user._id, attivo: true }).sort({ createdAt: -1 });
       data.supervisioneUrl = await getSetting('supervisioneUrl');
-      data.direttive = await Link.find({ sezione: 'direttive' }).sort({ ordine: 1, titolo: 1 });
+      data.direttive = await Link.find({ sezione: 'direttive' }).sort({ ordine: 1, titolo: 1 }).limit(4);
+      data.nDirettive = await Link.countDocuments({ sezione: 'direttive' });
     } else if (r === 'ufficiale') {
       data.nFinanzieri = await User.countDocuments({ ruolo: 'finanziere', attivo: true });
       data.nProvvAttivi = await Provvedimento.countDocuments({ attivo: true });
@@ -334,30 +343,45 @@ app.get(
   })
 );
 
-// ---------- direttive e linee guida ----------
-app.get(
-  '/direttive',
-  need(),
+// ---------- direttive e linee guida (due sezioni separate) ----------
+const SEZIONI = {
+  direttive: {
+    path: '/direttive',
+    titolo: 'Direttive operative',
+    sub: 'Le disposizioni operative in vigore per il servizio. Ogni documento si apre su Google Docs.',
+    vuoto: 'Nessuna direttiva pubblicata.',
+  },
+  linee_guida: {
+    path: '/linee-guida',
+    titolo: 'Linee guida',
+    sub: 'Regolamento e linee guida del corpo, in sola consultazione. Ogni documento si apre su Google Docs.',
+    vuoto: 'Nessuna linea guida pubblicata.',
+  },
+};
+const paginaDocumenti = (sezione) =>
   ah(async (req, res) => {
-    const sezioni = req.user.ruolo === 'finanziere' ? ['direttive'] : ['direttive', 'linee_guida'];
-    const links = await Link.find({ sezione: { $in: sezioni } }).sort({ ordine: 1, titolo: 1 });
-    res.render('direttive', { title: 'Direttive e linee guida', links, sezioni });
-  })
-);
+    const cfg = SEZIONI[sezione];
+    const links = await Link.find({ sezione }).sort({ ordine: 1, titolo: 1 });
+    res.render('documenti', { title: cfg.titolo, sezione, cfg, links });
+  });
+app.get('/direttive', need(), paginaDocumenti('direttive'));
+app.get('/linee-guida', need('ufficiale', 'prefettura'), paginaDocumenti('linee_guida'));
 
 app.post(
   '/direttive',
   need('ufficiale'),
   ah(async (req, res) => {
     const { sezione, titolo, url, descrizione, ordine } = req.body;
-    if (!['direttive', 'linee_guida'].includes(sezione) || !titolo || !isUrl(url)) {
-      flash(req, 'Compila titolo e inserisci un link valido (http/https).', 'err');
-      return res.redirect('/direttive');
+    if (!SEZIONI[sezione]) return res.redirect('/direttive');
+    const back = SEZIONI[sezione].path;
+    if (!titolo || !isUrl(url)) {
+      flash(req, 'Compila il titolo e inserisci un link valido (http/https).', 'err');
+      return res.redirect(back);
     }
     const l = await Link.create({ sezione, titolo, url, descrizione, ordine: Number(ordine) || 0 });
-    await log(req, 'link_aggiunto', `Aggiunto "${l.titolo}" in ${sezione}`);
-    flash(req, 'Link aggiunto.');
-    res.redirect('/direttive');
+    await log(req, 'link_aggiunto', `Aggiunto "${l.titolo}" in ${SEZIONI[sezione].titolo}`);
+    flash(req, 'Documento aggiunto.');
+    res.redirect(back);
   })
 );
 
@@ -366,14 +390,17 @@ app.post(
   need('ufficiale'),
   ah(async (req, res) => {
     const { titolo, url, descrizione, ordine } = req.body;
+    const prima = await Link.findById(req.params.id);
+    if (!prima) return res.redirect('/direttive');
+    const back = SEZIONI[prima.sezione].path;
     if (!titolo || !isUrl(url)) {
       flash(req, 'Titolo o link non validi.', 'err');
-      return res.redirect('/direttive');
+      return res.redirect(back);
     }
-    const l = await Link.findByIdAndUpdate(req.params.id, { titolo, url, descrizione, ordine: Number(ordine) || 0 });
-    if (l) await log(req, 'link_modificato', `Modificato "${titolo}"`);
-    flash(req, 'Link aggiornato.');
-    res.redirect('/direttive');
+    await Link.findByIdAndUpdate(req.params.id, { titolo, url, descrizione, ordine: Number(ordine) || 0 });
+    await log(req, 'link_modificato', `Modificato "${titolo}"`);
+    flash(req, 'Documento aggiornato.');
+    res.redirect(back);
   })
 );
 
@@ -382,9 +409,10 @@ app.post(
   need('ufficiale'),
   ah(async (req, res) => {
     const l = await Link.findByIdAndDelete(req.params.id);
-    if (l) await log(req, 'link_eliminato', `Eliminato "${l.titolo}"`);
-    flash(req, 'Link eliminato.');
-    res.redirect('/direttive');
+    if (!l) return res.redirect('/direttive');
+    await log(req, 'link_eliminato', `Eliminato "${l.titolo}"`);
+    flash(req, 'Documento eliminato.');
+    res.redirect(SEZIONI[l.sezione].path);
   })
 );
 
