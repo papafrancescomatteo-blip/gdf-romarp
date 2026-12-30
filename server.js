@@ -1557,19 +1557,67 @@ app.post(
 );
 
 // ---------- ingressi da Discord ----------
+// chi non è mai entrato nel portale, diviso per esito dell'invio delle credenziali
+async function statoCredenziali(mioId) {
+  const [utenti, ingressi] = await Promise.all([User.find({ attivo: true }).sort({ cognome: 1 }), Ingresso.find()]);
+  const dm = new Map(ingressi.map((i) => [i.discordId, i.dmInviato]));
+  const out = { mancanti: [], falliti: [], inviate: [] };
+  for (const u of utenti) {
+    if (!bot.maiEntrato(u) || String(u._id) === String(mioId)) continue;
+    if (!isRoleId(u.discordId)) out.falliti.push({ u, motivo: "manca l'ID Discord nella scheda utente" });
+    else if (u.credenzialiErrore) out.falliti.push({ u, motivo: u.credenzialiErrore });
+    else if (u.credenzialiInviate || dm.get(u.discordId) === true) out.inviate.push({ u });
+    else if (dm.get(u.discordId) === false) out.falliti.push({ u, motivo: 'messaggio non consegnato' });
+    else out.mancanti.push({ u });
+  }
+  out.daInviare = [...out.mancanti, ...out.falliti.filter((x) => isRoleId(x.u.discordId))].map((x) => x.u._id);
+  return out;
+}
+
+app.post(
+  '/ingressi/credenziali/tutti',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    if (!bot.attivo()) flash(req, 'Il sito non è collegato a Discord.', 'err');
+    else if (bot.invio.attivo) flash(req, 'Un invio è già in corso.', 'err');
+    else {
+      const { daInviare } = await statoCredenziali(req.user._id);
+      if (!bot.inviaATutti(daInviare, req.user._id)) flash(req, 'Non c\'è nessuno a cui inviare le credenziali.', 'err');
+    }
+    res.redirect('/ingressi');
+  })
+);
+
+app.post(
+  '/ingressi/credenziali/:utente',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    const pronto = mongoose.isValidObjectId(req.params.utente) && bot.attivo() && !bot.invio.attivo;
+    const r = pronto ? await bot.credenzialiA(req.params.utente) : null;
+    if (!r) flash(req, bot.invio.attivo ? 'Aspetta la fine dell\'invio in corso.' : 'Questa persona è già entrata nel portale o non ha un ID Discord. Usa Reimposta password in Utenti.', 'err');
+    else {
+      await log(req, 'password_reimpostata', `Nuove credenziali per ${r.utente.username}`, r.utente._id);
+      if (r.dm) flash(req, `Nuove credenziali inviate a ${nomeU(r.utente)}.`);
+      else flash(req, `Messaggio privato non consegnato. Dai tu le credenziali: ${r.utente.username} / ${r.pwd}`, 'err');
+    }
+    res.redirect('/ingressi');
+  })
+);
 app.get(
   '/ingressi',
   need('ufficiale'),
   ah(async (req, res) => {
     const tutti = await Ingresso.find().sort({ createdAt: -1 });
     const collegati = new Set((await User.find({ discordId: { $ne: '' } })).map((u) => u.discordId));
+    const cred = await statoCredenziali(req.user._id);
     res.render('ingressi', {
+      cred,
+      invio: bot.invio,
       title: 'Ingressi Discord',
       attivo: bot.attivo(),
       stato: bot.stato,
       esterno: await bot.esterno(),
       attesa: tutti.filter((i) => i.stato === 'attesa' && !collegati.has(i.discordId)),
-      falliti: tutti.filter((i) => i.stato === 'creato' && i.dmInviato === false && collegati.has(i.discordId)),
       ignorati: tutti.filter((i) => i.stato === 'ignorato' && !collegati.has(i.discordId)),
       liberi: await User.find({ discordId: '', attivo: true, ruolo: { $ne: 'prefettura' } }).sort({ cognome: 1 }),
     });

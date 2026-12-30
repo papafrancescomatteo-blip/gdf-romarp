@@ -83,10 +83,29 @@ module.exports = function creaBot() {
   }
 
   // ---------- messaggio privato ----------
+  const ERRORI_DM = { 50007: 'messaggi privati chiusi', 50278: 'non è nel server Discord', 10013: 'ID Discord inesistente', 50035: 'ID Discord non valido' };
   async function inviaCredenziali(u, pwd) {
+    const r = await mandaCredenziali(u, pwd);
+    // tutti gli invii passano da qui: l'esito resta sull'account
+    await User.findByIdAndUpdate(u._id, r.ok ? { credenzialiInviate: new Date(), credenzialiErrore: '' } : { credenzialiErrore: r.motivo });
+    return r.ok;
+  }
+  async function mandaCredenziali(u, pwd) {
+    const esito = (r) => ({
+      ok: r.ok,
+      stop: r.status === 401 || r.status === 429 || r.dati.code === 40003, // inutile insistere con gli altri
+      motivo: r.ok ? '' : r.status === 401 ? 'token del bot non valido' : r.status === 429 || r.dati.code === 40003 ? 'Discord ha chiesto di rallentare' : ERRORI_DM[r.dati.code] || `Discord ha risposto ${r.status}`,
+    });
+    try {
+      return await scriviCredenziali(u, pwd, esito);
+    } catch (e) {
+      return { ok: false, stop: false, motivo: 'errore di rete' };
+    }
+  }
+  async function scriviCredenziali(u, pwd, esito) {
     const sito = (process.env.SITE_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '');
     const canale = await api('POST', '/users/@me/channels', { recipient_id: u.discordId });
-    if (!canale.ok) return false;
+    if (!canale.ok) return esito(canale);
     const r = await api('POST', `/channels/${canale.dati.id}/messages`, {
       embeds: [
         {
@@ -103,7 +122,57 @@ module.exports = function creaBot() {
         },
       ],
     });
-    return r.ok;
+    return esito(r);
+  }
+
+  // ---------- invio a chi non è mai entrato ----------
+  const invio = { attivo: false, fatti: 0, totale: 0, consegnati: 0, errore: '' };
+  const maiEntrato = (u) => u.attivo && u.mustChangePassword && u.ruolo !== 'prefettura';
+  function inviaATutti(ids, autore) {
+    if (invio.attivo || !ids.length) return false;
+    Object.assign(invio, { attivo: true, fatti: 0, totale: ids.length, consegnati: 0, errore: '' });
+    inCoda(async () => {
+      try {
+        for (const id of ids) {
+          const u = await User.findById(id);
+          // riletto adesso: nel frattempo può essere entrato o essere stato licenziato
+          if (u && maiEntrato(u) && isRoleId(u.discordId)) {
+            const pwd = tempPassword();
+            const passwordHash = await bcrypt.hash(pwd, 10);
+            const r = await mandaCredenziali(u, pwd);
+            if (r.ok) {
+              // la password cambia solo se il messaggio è arrivato e la persona non è entrata intanto
+              await User.findOneAndUpdate({ _id: u._id, mustChangePassword: true }, { passwordHash, versioneSessione: (u.versioneSessione || 0) + 1, credenzialiInviate: new Date(), credenzialiErrore: '' });
+              await Ingresso.findOneAndUpdate({ discordId: u.discordId }, { dmInviato: true });
+              invio.consegnati++;
+            } else await User.findByIdAndUpdate(u._id, { credenzialiErrore: r.motivo });
+            if (r.stop) {
+              invio.errore = `Invio interrotto: ${r.motivo}. Riprova più tardi: chi ha già ricevuto il messaggio non lo riceverà di nuovo.`;
+              break;
+            }
+            await attesa(1500); // tanti messaggi privati di fila farebbero bloccare il bot
+          }
+          invio.fatti++;
+        }
+        await Log.create({ azione: 'credenziali_inviate', descrizione: `Credenziali consegnate a ${invio.consegnati} persone su ${invio.totale}`, autore });
+      } catch (e) {
+        console.error('Invio credenziali:', e.message);
+        invio.errore = 'Invio interrotto da un errore. Premi di nuovo per continuare con chi manca.';
+      }
+      invio.attivo = false;
+    });
+    return true;
+  }
+  async function credenzialiA(id) {
+    const u = await User.findById(id);
+    if (!u || !maiEntrato(u) || !isRoleId(u.discordId)) return null;
+    const pwd = tempPassword();
+    u.passwordHash = await bcrypt.hash(pwd, 10);
+    u.versioneSessione = (u.versioneSessione || 0) + 1;
+    await u.save();
+    const dm = await inviaCredenziali(u, pwd);
+    await Ingresso.findOneAndUpdate({ discordId: u.discordId }, { dmInviato: dm });
+    return { utente: u, pwd, dm };
   }
 
   // ---------- account ----------
@@ -357,6 +426,10 @@ module.exports = function creaBot() {
     segnala,
     stato,
     precaricaRuoli,
+    invio,
+    maiEntrato,
+    inviaATutti,
+    credenzialiA: (id) => inCoda(() => credenzialiA(id)),
     inviaGestione,
     inviaProvvedimento,
     controlla: () => inCoda(controlla),

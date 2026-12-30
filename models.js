@@ -18,6 +18,8 @@ const User = mongoose.model(
       passwordHash: { type: String, required: true },
       mustChangePassword: { type: Boolean, default: true },
       versioneSessione: { type: Number, default: 0 }, // aumenta a ogni cambio password e chiude le sessioni aperte
+      credenzialiInviate: { type: Date, default: null }, // ultimo messaggio privato consegnato dal bot
+      credenzialiErrore: { type: String, default: '' }, // perché l'ultimo invio non è riuscito
       credenzialiRevocate: { type: Boolean, default: false }, // dopo un licenziamento: la vecchia password non esiste più
       nome: { type: String, trim: true, default: '' },
       cognome: { type: String, trim: true, default: '' },

@@ -41,19 +41,32 @@
   <% }) %>
 </div>
 
-<% if (falliti.length) { %>
 <div class="card">
-  <h2>Credenziali non consegnate (<%= falliti.length %>)</h2>
-  <p class="muted">Di solito la persona ha i messaggi privati chiusi. Riprova: se non riesce, la nuova password compare a te.</p>
-  <% falliti.forEach(function(i){ %>
+  <h2>Credenziali del portale</h2>
+  <p class="muted">Solo per chi non è mai entrato: il bot manda in privato username e una password nuova. Chi usa già il portale non viene toccato, chi ha già ricevuto il messaggio non lo riceve due volte.</p>
+  <% if (invio.attivo) { %>
+  <p class="avviso">Invio in corso: <%= invio.fatti %> su <%= invio.totale %>. La pagina si aggiorna da sola.</p>
+  <script>setTimeout(function(){location.reload()},4000)</script>
+  <% } else { %>
+    <% if (invio.errore) { %><p class="avviso"><%= invio.errore %></p><% } else if (invio.totale) { %><p><b>Ultimo invio: consegnate <%= invio.consegnati %> su <%= invio.totale %>.</b></p><% } %>
+    <% if (attivo && cred.daInviare.length) { %>
+    <form method="post" action="/ingressi/credenziali/tutti" onsubmit="return confirm('Inviare le credenziali in privato a <%= cred.daInviare.length %> persone?')"><input type="hidden" name="_csrf" value="<%= csrf %>"><button>Invia credenziali a tutti (<%= cred.daInviare.length %>)</button></form>
+    <% } else if (!cred.falliti.length) { %><p>Nessuno da avvisare.</p><% } %>
+  <% } %>
+</div>
+
+<% [{ l: cred.falliti, t: 'Credenziali non consegnate', s: 'Chiedi alla persona di aprire i messaggi privati del server e riprova. Se con «Invia nuove credenziali» il messaggio non arriva, la password compare a te.', b: 'Invia nuove credenziali' }, { l: cred.inviate, t: 'Inviate, non ancora entrati', s: 'Hanno ricevuto il messaggio ma non hanno ancora scelto la loro password.', b: 'Rinvia' }].forEach(function(g){ if (!g.l.length) return; %>
+<div class="card">
+  <h2><%= g.t %> (<%= g.l.length %>)</h2>
+  <p class="muted"><%= g.s %></p>
+  <% g.l.forEach(function(x){ %>
   <div class="link-item">
-    <div><strong><%= i.nome %></strong><br><small class="muted">@<%= i.username %></small></div>
-    <form method="post" action="/ingressi/<%= i._id %>/credenziali"><input type="hidden" name="_csrf" value="<%= csrf %>"><button>Invia nuove credenziali</button></form>
+    <div><strong><%= nomeCompleto(x.u) %></strong><br><small class="muted"><%= [x.u.matricola, x.u.username, x.motivo].filter(Boolean).join(', ') %></small></div>
+    <% if (x.u.discordId) { %><form method="post" action="/ingressi/credenziali/<%= x.u._id %>"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="sec"<%= attivo && !invio.attivo ? '' : ' disabled' %>><%= g.b %></button></form><% } else { %><a class="btn sec" href="/utenti">Apri Utenti</a><% } %>
   </div>
   <% }) %>
 </div>
-<% } %>
-
+<% }) %>
 <% if (ignorati.length) { %>
 <div class="card">
   <details><summary>Ignorati (<%= ignorati.length %>)</summary>
