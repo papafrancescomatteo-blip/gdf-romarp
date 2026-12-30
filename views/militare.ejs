@@ -40,7 +40,7 @@
     <% provv.forEach(function(p){ %>
       <tr>
         <td class="nw"><%= d(p.createdAt) %></td>
-        <td class="nw"><span class="tag <%= p.tipo %>"><%= p.categoria %></span><%= p.dataScadenza ? ' fino al ' + d(p.dataScadenza) : '' %></td>
+        <td class="nw"><span class="tag <%= p.tipo %>"><%= p.categoria %></span><%= fineProvv(p) %></td>
         <td><%= p.motivo %></td>
         <td class="nw"><%= nomeCompleto(p.emessoDa) %></td>
         <td class="nw"><%= p.attivo ? 'Attivo' : 'Chiuso' %></td>

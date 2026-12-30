@@ -40,6 +40,8 @@ const AVVERTIMENTI = ['roleAvvertimento', 'roleAvvertimento2', 'roleAvvertimento
 const TIPO_KEY = { sospensione: 'roleSospensione', restrizione: 'roleRestrizione', reparto: 'roleReparto' };
 // vale come avvertimento anche una sospensione che lo comprende, es. "Sospensione dal Serv. + Avv."
 const contaAvvertimento = (p) => p.tipo === 'avvertimento' || (p.tipo === 'sospensione' && /\bavv/i.test(p.categoria));
+const attivi = async (utente) => (await Provvedimento.find({ utente, attivo: true })).filter((p) => !p.dataScadenza || p.dataScadenza >= new Date());
+const contaAvvertimenti = async (utente) => (await attivi(utente)).filter(contaAvvertimento).length;
 async function ruoliCfg() {
   const out = {};
   for (const k of Object.keys(RUOLI_KEYS)) out[k] = await getSetting(k);
@@ -57,6 +59,38 @@ async function discordFetch(method, url, body) {
   });
   return r;
 }
+// Un avvertimento o una sospensione dati su Discord senza passare dal portale diventano provvedimenti anche qui:
+// altrimenti la sincronizzazione toglierebbe quei ruoli e il conteggio ripartirebbe da zero.
+async function importaRuoli(u, cfg, attuali) {
+  if (!u.attivo) return 0;
+  const noti = new Set(u.ruoliPortale || []);
+  const estraneo = (k) => isRoleId(cfg[k]) && attuali.includes(cfg[k]) && !noti.has(cfg[k]);
+  const att = await attivi(u._id);
+  const nuovi = [];
+  const livello = AVVERTIMENTI.reduce((n, k, i) => (estraneo(k) && AVVERTIMENTI.findIndex((x) => cfg[x] === cfg[k]) === i ? i + 1 : n), 0);
+  for (let n = att.filter(contaAvvertimento).length + 1; n <= livello; n++) nuovi.push({ categoria: 'Avvertimento', tipo: 'avvertimento', livello: n });
+  const nomi = { sospensione: 'Sospensione', restrizione: 'Sospensione dalla Guida', reparto: 'Sospensione da un Reparto' };
+  for (const [tipo, k] of Object.entries(TIPO_KEY)) {
+    if (estraneo(k) && !att.some((p) => p.tipo === tipo)) nuovi.push({ categoria: nomi[tipo], tipo });
+  }
+  for (const p of nuovi) await Provvedimento.create({ ...p, utente: u._id, motivo: 'Già presente su Discord, importato dal portale' });
+  const visti = [...AVVERTIMENTI, ...Object.values(TIPO_KEY)].map((k) => cfg[k]).filter((x) => isRoleId(x) && attuali.includes(x));
+  if (visti.some((x) => !noti.has(x))) await User.findByIdAndUpdate(u._id, { ruoliPortale: [...new Set([...noti, ...visti])] });
+  return nuovi.length;
+}
+// da chiamare prima di aggiungere o chiudere un provvedimento
+async function importaDaDiscord(id) {
+  const u = discordBase() ? await User.findById(id) : null;
+  if (!u || !u.discordId || u.ruolo === 'prefettura') return 0;
+  try {
+    const rm = await discordFetch('GET', `members/${u.discordId}`);
+    return rm.ok ? await importaRuoli(u, await ruoliCfg(), (await rm.json()).roles || []) : 0;
+  } catch (e) {
+    console.error('Discord import:', e.message);
+    return 0;
+  }
+}
+
 // Calcola i ruoli che l'utente deve avere e li applica in un'unica chiamata, lasciando intatti tutti gli altri ruoli.
 async function syncRuoli(userOrId) {
   if (!discordBase()) return { skipped: true };
@@ -64,6 +98,10 @@ async function syncRuoli(userOrId) {
   if (!u || !u.discordId || u.ruolo === 'prefettura') return { skipped: true };
   try {
     const cfg = await ruoliCfg();
+    const rm = await discordFetch('GET', `members/${u.discordId}`);
+    if (!rm.ok) return { ok: false, motivo: rm.status === 404 ? 'utente non presente nel server Discord' : `Discord ha risposto ${rm.status}` };
+    const attuali = (await rm.json()).roles || [];
+    await importaRuoli(u, cfg, attuali);
     const gradi = await Grado.find();
     const g = u.grado ? gradi.find((x) => String(x._id) === String(u.grado._id || u.grado)) : null;
     // senza un grado sul portale non si toccano i gradi che la persona ha già su Discord
@@ -74,10 +112,9 @@ async function syncRuoli(userOrId) {
       if (isRoleId(cfg.roleBase)) voluti.add(cfg.roleBase);
       if (g && isRoleId(g.discordRoleId)) voluti.add(g.discordRoleId);
       if (g && isRoleId(g.discordSezioneId)) voluti.add(g.discordSezioneId);
-      const att = await Provvedimento.find({ utente: u._id, attivo: true });
+      const att = await attivi(u._id);
       let avvertimenti = 0;
       for (const p of att) {
-        if (p.dataScadenza && p.dataScadenza < new Date()) continue;
         if (contaAvvertimento(p)) avvertimenti += 1;
         const k = TIPO_KEY[p.tipo];
         if (k && isRoleId(cfg[k])) voluti.add(cfg[k]);
@@ -86,14 +123,17 @@ async function syncRuoli(userOrId) {
       const livello = AVVERTIMENTI.slice(0, avvertimenti).filter((x) => isRoleId(cfg[x])).pop();
       if (livello) voluti.add(cfg[livello]);
     }
-    const rm = await discordFetch('GET', `members/${u.discordId}`);
-    if (!rm.ok) return { ok: false, motivo: rm.status === 404 ? 'utente non presente nel server Discord' : `Discord ha risposto ${rm.status}` };
-    const attuali = (await rm.json()).roles || [];
     const nuovi = [...attuali.filter((r) => !gestiti.has(r)), ...voluti];
     const uguali = nuovi.length === attuali.length && nuovi.every((r) => attuali.includes(r));
-    if (uguali) return { ok: true, invariato: true };
+    const provv = new Set([...AVVERTIMENTI, ...Object.values(TIPO_KEY)].map((k) => cfg[k]));
+    const ricorda = () => User.findByIdAndUpdate(u._id, { ruoliPortale: [...voluti].filter((x) => provv.has(x)) });
+    if (uguali) {
+      await ricorda();
+      return { ok: true, invariato: true };
+    }
     const rp = await discordFetch('PATCH', `members/${u.discordId}`, { roles: [...new Set(nuovi)] });
     if (!rp.ok) return { ok: false, motivo: rp.status === 403 ? 'il bot non ha il permesso (il suo ruolo deve stare sopra a quelli da assegnare)' : `Discord ha risposto ${rp.status}` };
+    await ricorda();
     return { ok: true };
   } catch (e) {
     console.error('Discord sync:', e.message);
@@ -101,4 +141,4 @@ async function syncRuoli(userOrId) {
   }
 }
 
-module.exports = { getSetting, setSetting, tempPassword, slug, normMatricola, prossimaMatricola, discordBase, isRoleId, RUOLI_KEYS, ruoliCfg, syncRuoli };
+module.exports = { getSetting, setSetting, tempPassword, slug, normMatricola, prossimaMatricola, discordBase, isRoleId, RUOLI_KEYS, AVVERTIMENTI, contaAvvertimento, contaAvvertimenti, ruoliCfg, importaDaDiscord, syncRuoli };

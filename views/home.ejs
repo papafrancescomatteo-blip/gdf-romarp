@@ -75,7 +75,7 @@
     <h2>Avvertimenti e sospensioni attivi</h2>
     <% if (!provvedimenti.length) { %><p class="muted">Nessun provvedimento attivo: sei in regola.</p><% } %>
     <% provvedimenti.forEach(function(p){ %>
-      <p><span class="tag <%= p.tipo %>"><%= p.categoria %></span> <%= p.motivo %><br><small class="muted"><%= d(p.createdAt) %><%= p.dataScadenza ? ' · fino al ' + d(p.dataScadenza) : '' %></small></p>
+      <p><span class="tag <%= p.tipo %>"><%= p.categoria %></span> <%= p.motivo %><br><small class="muted"><%= d(p.createdAt) %><%= fineProvv(p) %></small></p>
     <% }) %>
   </div>
 </div>

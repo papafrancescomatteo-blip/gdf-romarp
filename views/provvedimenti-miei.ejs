@@ -10,7 +10,7 @@
   <% miei.forEach(function(p){ %>
     <tr>
       <td><%= d(p.createdAt) %></td>
-      <td><span class="tag <%= p.tipo %>"><%= p.categoria %></span><%= p.dataScadenza ? ' fino al ' + d(p.dataScadenza) : '' %></td>
+      <td><span class="tag <%= p.tipo %>"><%= p.categoria %></span><%= fineProvv(p) %></td>
       <td><%= p.motivo %></td>
       <td><%= nomeCompleto(p.emessoDa) %></td>
       <td><%= p.attivo ? 'Attivo' : 'Chiuso' %></td>

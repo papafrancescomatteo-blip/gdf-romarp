@@ -8,7 +8,7 @@ const MongoStore = require('connect-mongo');
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const { User, Grado, Link, Gestione, Categoria, Provvedimento, Log, Setting, Turno, Verbale, Contatore, Ingresso, ESITI } = require('./models');
-const { getSetting, setSetting, tempPassword, slug, normMatricola, prossimaMatricola, discordBase, isRoleId, RUOLI_KEYS, ruoliCfg, syncRuoli } = require('./comune');
+const { getSetting, setSetting, tempPassword, slug, normMatricola, prossimaMatricola, discordBase, isRoleId, RUOLI_KEYS, contaAvvertimento, contaAvvertimenti, ruoliCfg, importaDaDiscord, syncRuoli } = require('./comune');
 const creaBot = require('./bot-discord');
 const Calcolo = require('./public/calcolo-sanzioni');
 const CODICI = require('./dati/codici.json');
@@ -30,6 +30,7 @@ app.locals.csrf = '';
 app.locals.path = '';
 app.locals.ESITI = ESITI;
 app.locals.d = (x) => (x ? new Date(x).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' }) : '—');
+app.locals.fineProvv = (p) => (p.finoA ? ' · ' + p.finoA : p.dataScadenza ? ' fino al ' + app.locals.d(p.dataScadenza) : '');
 app.locals.dt = (x) => (x ? new Date(x).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Rome' }) : '—');
 app.locals.fmtMin = (m) => `${Math.floor((m || 0) / 60)}h ${String((m || 0) % 60).padStart(2, '0')}m`;
 app.locals.nomeCompleto = (u) => (u ? `${u.nome} ${u.cognome}`.trim() || u.username : '—');
@@ -738,7 +739,7 @@ app.get(
       Categoria.find().sort({ nome: 1 }),
       Grado.find().sort({ ordine: -1 }),
     ]);
-    res.render('provvedimenti', { title: 'Provvedimenti', lista, finanzieri, categorie, gradi });
+    res.render('provvedimenti', { title: 'Provvedimenti', lista, finanzieri, categorie, gradi, botAttivo: bot.attivo() });
   })
 );
 
@@ -747,6 +748,7 @@ app.post(
   need('ufficiale'),
   ah(async (req, res) => {
     const { utente, categoria, motivo, dataScadenza, grado } = req.body;
+    const cambio = {};
     const cat = mongoose.isValidObjectId(categoria) ? await Categoria.findById(categoria) : null;
     const u = mongoose.isValidObjectId(utente) ? await User.findById(utente) : null;
     if (!cat || !u || !(motivo || '').trim()) {
@@ -760,6 +762,8 @@ app.post(
         flash(req, 'Per promozioni e degradazioni scegli il nuovo grado.', 'err');
         return res.redirect('/provvedimenti');
       }
+      cambio.gradoPrima = u.grado || null;
+      cambio.gradoDopo = ng._id;
       const vecchio = u.grado ? (await Grado.findById(u.grado))?.nome : null;
       u.grado = ng._id;
       await u.save();
@@ -776,7 +780,13 @@ app.post(
       await u.save();
       extra = ' [account disattivato]';
     }
-    await Provvedimento.create({
+    // chi ha già un avvertimento dato direttamente su Discord riceve quello successivo
+    const importati = await importaDaDiscord(u._id);
+    const conta = contaAvvertimento({ tipo: cat.tipo, categoria: cat.nome });
+    const p = await Provvedimento.create({
+      ...cambio,
+      finoA: String(req.body.finoA || '').trim().slice(0, 120),
+      livello: conta ? (await contaAvvertimenti(u._id)) + 1 : 0,
       utente: u._id,
       categoria: cat.nome,
       tipo: cat.tipo,
@@ -787,7 +797,37 @@ app.post(
     });
     await log(req, 'provvedimento_applicato', `${cat.nome} a ${nomeU(u)}: ${motivo.trim().slice(0, 200)}${extra}`, u._id);
     const sy = await syncRuoli(u);
-    flash(req, 'Provvedimento registrato.' + esitoSync(sy), sy.ok === false ? 'err' : 'ok');
+    let esito = 'Provvedimento registrato.' + esitoSync(sy);
+    if (importati) esito += ` Aggiunti allo storico ${importati} provvedimenti che aveva già su Discord.`;
+    let inviato = true;
+    if (bot.attivo()) {
+      const inv = await pubblicaProvvedimento(p._id);
+      inviato = inv.ok;
+      if (!inv.ok) esito += ` Scheda NON inviata su Discord (${inv.motivo}).`;
+      else esito += inv.ping ? ' Scheda inviata su Discord.' : ' Scheda inviata su Discord senza ping: a questa persona manca l\'ID Discord.';
+    }
+    flash(req, esito, sy.ok === false || !inviato ? 'err' : 'ok');
+    res.redirect('/provvedimenti');
+  })
+);
+
+async function pubblicaProvvedimento(id) {
+  const p = await Provvedimento.findById(id).populate('utente emessoDa gradoPrima gradoDopo');
+  if (!p || !p.utente) return { ok: false, motivo: 'provvedimento non trovato' };
+  const r = await bot.inviaProvvedimento(p);
+  await Provvedimento.findByIdAndUpdate(id, r.ok ? { inviatoDiscord: new Date(), erroreDiscord: '' } : { erroreDiscord: r.motivo });
+  return r;
+}
+
+// solo per le schede che Discord ha rifiutato
+app.post(
+  '/provvedimenti/:id/discord',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    const p = mongoose.isValidObjectId(req.params.id) ? await Provvedimento.findById(req.params.id) : null;
+    if (!p || !p.erroreDiscord) return res.redirect('/provvedimenti');
+    const r = await pubblicaProvvedimento(p._id);
+    flash(req, r.ok ? 'Scheda inviata su Discord.' : `Scheda non inviata (${r.motivo}).`, r.ok ? 'ok' : 'err');
     res.redirect('/provvedimenti');
   })
 );
@@ -798,6 +838,7 @@ app.post(
   ah(async (req, res) => {
     const p = await Provvedimento.findById(req.params.id).populate('utente');
     if (p && p.attivo) {
+      await importaDaDiscord(p.utente._id);
       p.attivo = false;
       p.revocatoDa = req.user._id;
       await p.save();
@@ -1353,6 +1394,7 @@ app.get(
       categorie: await Categoria.find().sort({ nome: 1 }),
       ruoli: await ruoliCfg(),
       canaleGestioni: await getSetting('canaleGestioni'),
+      canaleProvvedimenti: await getSetting('canaleProvvedimenti'),
       ruoliKeys: RUOLI_KEYS,
       discordSync: discordBase(),
     });
@@ -1398,11 +1440,13 @@ app.post(
   need('ufficiale'),
   ah(async (req, res) => {
     const v = String(req.body.canaleGestioni || '').trim();
-    if (v && !isRoleId(v)) flash(req, "L'ID del canale è un numero di 17-20 cifre.", 'err');
+    const vp = String(req.body.canaleProvvedimenti || '').trim();
+    if ((v && !isRoleId(v)) || (vp && !isRoleId(vp))) flash(req, "L'ID del canale è un numero di 17-20 cifre.", 'err');
     else {
       await setSetting('canaleGestioni', v);
-      await log(req, 'impostazioni_modificate', 'Aggiornato il canale delle gestioni');
-      flash(req, 'Canale salvato.');
+      await setSetting('canaleProvvedimenti', vp);
+      await log(req, 'impostazioni_modificate', 'Aggiornati i canali Discord');
+      flash(req, 'Canali salvati.');
     }
     res.redirect('/impostazioni');
   })
