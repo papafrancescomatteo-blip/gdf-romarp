@@ -1,0 +1,37 @@
+<%- include('partials/header') %>
+<header class="pagehead">
+  <div>
+    <h1>Verbali</h1>
+    <p class="sub"><%= me.ruolo === 'ufficiale' ? 'Tutti i verbali emessi dal reparto.' : 'I verbali che hai emesso.' %></p>
+  </div>
+  <a class="btn" href="/sanzioni">Nuovo verbale</a>
+</header>
+
+<form method="get" action="/verbali" class="row">
+  <div><label for="q">Cerca per nome, numero, veicolo o verbalizzante</label><input type="search" id="q" name="q" value="<%= q %>" maxlength="80"></div>
+  <button>Cerca</button>
+</form>
+
+<% if (!lista.length) { %>
+<div class="vuoto"><b><%= q ? 'Nessun verbale trovato' : 'Nessun verbale emesso' %></b><span><%= q ? 'Prova con un altro nome o numero.' : 'I verbali registrati dal portale sanzioni compaiono qui.' %></span></div>
+<% } else { %>
+<div class="card scroll">
+  <table>
+    <thead><tr><th>Numero</th><th>Data del fatto</th><th>Trasgressore</th><th>Violazioni</th><th>Totale</th><th>Verbalizzante</th><th>Stato</th></tr></thead>
+    <tbody>
+    <% lista.forEach(function(v){ %>
+      <tr>
+        <td class="nw"><a href="/verbali/<%= v._id %>"><strong><%= v.numero %></strong></a></td>
+        <td class="nw"><%= dataFatto(v.fatto) %></td>
+        <td><%= v.trasgressore %></td>
+        <td><%= v.esito.voci.map(function(x){ return x.codice; }).join(', ') %></td>
+        <td class="nw"><%= euro(v.esito.totale) %></td>
+        <td><%= v.agenteNome %></td>
+        <td><span class="tag <%= v.annullato ? 'sospensione' : 'ok' %>"><%= v.annullato ? 'Annullato' : 'Valido' %></span></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+</div>
+<% } %>
+<%- include('partials/footer') %>

@@ -1,0 +1,61 @@
+<%- include('partials/header') %>
+<header class="pagehead">
+  <div>
+    <h1>Portale sanzioni</h1>
+    <p class="sub">Scegli le violazioni: importo, punti, pena e verbale si compilano da soli.</p>
+  </div>
+  <a class="btn" href="/verbali"><%= me.ruolo === 'ufficiale' ? 'Tutti i verbali' : 'I miei verbali' %></a>
+</header>
+
+<form method="post" action="/verbali" id="fs" class="sanz" data-agente="<%= [me.grado && me.grado.nome, nomeCompleto(me), me.matricola && '(' + me.matricola + ')'].filter(Boolean).join(' ') %>">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <input type="hidden" name="voci" id="voci">
+  <div>
+    <div class="card">
+      <h2>Trasgressore e fatto</h2>
+      <div class="row">
+        <div><label for="trasgressore">Nome e cognome</label><input id="trasgressore" name="trasgressore" maxlength="80" autocomplete="off" required></div>
+        <div><label for="targa">Veicolo o targa (facoltativo)</label><input id="targa" name="targa" maxlength="40" autocomplete="off"></div>
+      </div>
+      <div class="row">
+        <div><label for="luogo">Luogo</label><input id="luogo" name="luogo" maxlength="120" autocomplete="off"></div>
+        <div><label for="fatto">Data e ora del fatto</label><input type="datetime-local" id="fatto" name="fatto" required></div>
+      </div>
+      <p class="avviso" id="notte" hidden>Orario notturno (22:00–07:00): +25% sulle sanzioni del Codice della Strada.</p>
+      <p class="avviso" id="prec" role="status" hidden></p>
+    </div>
+
+    <div class="card">
+      <h2>Violazioni</h2>
+      <div class="row">
+        <div style="flex:2"><label for="cerca">Cerca per nome, articolo o codice</label><input type="search" id="cerca" placeholder="es. semaforo, truffa, SCS-016" autocomplete="off"></div>
+        <div><label for="libro">Codice</label><select id="libro"><option value="">Tutti</option><option value="cds">Codice della Strada</option><option value="cp">Codice Penale</option></select></div>
+      </div>
+      <div class="row vel">
+        <div><label for="limite">Limite (km/h)</label><input type="number" id="limite" min="1" max="400"></div>
+        <div><label for="rilevata">Velocità rilevata (km/h)</label><input type="number" id="rilevata" min="1" max="800"></div>
+        <button type="button" class="sec" id="addVel">Aggiungi eccesso di velocità</button>
+      </div>
+      <p class="muted" id="conta" role="status"></p>
+      <ul class="cod" id="lista"></ul>
+    </div>
+  </div>
+
+  <div class="card riep">
+    <h2>Verbale</h2>
+    <div id="scelte"></div>
+    <dl id="tot"></dl>
+    <div id="extra"></div>
+    <label for="descrizione">Descrizione dei fatti (facoltativa)</label>
+    <textarea id="descrizione" name="descrizione" maxlength="2000"></textarea>
+    <div class="actions">
+      <button class="btn-big" id="invia" disabled>Registra verbale</button>
+      <button type="button" class="sec" id="copia" disabled>Copia testo</button>
+    </div>
+  </div>
+</form>
+
+<script type="application/json" id="codici"><%- codiciJson %></script>
+<script src="/calcolo-sanzioni.js"></script>
+<script src="/sanzioni.js"></script>
+<%- include('partials/footer') %>

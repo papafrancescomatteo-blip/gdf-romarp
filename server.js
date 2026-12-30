@@ -7,7 +7,9 @@ const session = require('express-session');
 const MongoStore = require('connect-mongo');
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
-const { User, Grado, Link, Gestione, Categoria, Provvedimento, Log, Setting, Turno, ESITI } = require('./models');
+const { User, Grado, Link, Gestione, Categoria, Provvedimento, Log, Setting, Turno, Verbale, Contatore, ESITI } = require('./models');
+const Calcolo = require('./public/calcolo-sanzioni');
+const CODICI = require('./dati/codici.json');
 
 const MONGODB_URI = process.env.MONGODB_URI;
 if (!MONGODB_URI) {
@@ -740,6 +742,128 @@ app.post(
     const sy = p ? await syncRuoli(p.utente._id) : {};
     flash(req, 'Provvedimento chiuso.' + esitoSync(sy), sy.ok === false ? 'err' : 'ok');
     res.redirect('/provvedimenti');
+  })
+);
+
+// ---------- portale sanzioni e verbali ----------
+const MAPPA_CODICI = new Map(CODICI.map((c) => [c.id, c]));
+app.locals.euro = Calcolo.euro;
+app.locals.penaTesto = Calcolo.pena;
+app.locals.dataFatto = (s) => String(s || '').replace(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2}).*$/, '$3/$2/$1 $4');
+const testoBreve = (x, n) => (typeof x === 'string' ? x : '').trim().slice(0, n);
+
+// verbali validi degli ultimi 24 mesi per la stessa persona
+async function precedenti(nome) {
+  const chiave = slug(nome);
+  if (chiave.length < 3) return { n: 0, punti: 0, codici: [] };
+  const da = new Date();
+  da.setMonth(da.getMonth() - 24);
+  const lista = await Verbale.find({ chiave, annullato: false, createdAt: { $gte: da } });
+  return {
+    n: lista.length,
+    punti: lista.reduce((s, v) => s + (v.esito.punti || 0), 0),
+    codici: [...new Set(lista.flatMap((v) => v.codici))],
+  };
+}
+
+app.get('/sanzioni', need('finanziere', 'ufficiale'), (req, res) => {
+  res.render('sanzioni', { title: 'Portale sanzioni', codiciJson: JSON.stringify(CODICI).replace(/</g, '\\u003c') });
+});
+
+app.get(
+  '/sanzioni/precedenti',
+  need('finanziere', 'ufficiale'),
+  ah(async (req, res) => res.json(await precedenti(testoBreve(req.query.nome, 80))))
+);
+
+app.post(
+  '/verbali',
+  need('finanziere', 'ufficiale'),
+  ah(async (req, res) => {
+    let scelte = [];
+    try {
+      scelte = JSON.parse(testoBreve(req.body.voci, 20000));
+    } catch (e) {}
+    if (!Array.isArray(scelte)) scelte = [];
+    const trasgressore = testoBreve(req.body.trasgressore, 80);
+    const fatto = testoBreve(req.body.fatto, 16);
+    const chiave = slug(trasgressore);
+    if (chiave.length < 3 || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(fatto)) {
+      flash(req, 'Indica nome e cognome del trasgressore, data e ora del fatto.', 'err');
+      return res.redirect('/sanzioni');
+    }
+    // importi e recidiva si ricalcolano qui: quello che arriva dal browser è solo la scelta
+    const { codici: recidive } = await precedenti(trasgressore);
+    const esito = Calcolo.calcola(MAPPA_CODICI, scelte.slice(0, 40), { notte: Calcolo.isNotte(fatto), recidive });
+    if (!esito.voci.length) {
+      flash(req, 'Aggiungi almeno una violazione al verbale.', 'err');
+      return res.redirect('/sanzioni');
+    }
+    const anno = new Intl.DateTimeFormat('it-IT', { year: 'numeric', timeZone: 'Europe/Rome' }).format(new Date());
+    const cont = await Contatore.findOneAndUpdate({ _id: `verbali-${anno}` }, { $inc: { n: 1 } }, { upsert: true, new: true });
+    const v = await Verbale.create({
+      numero: `${anno}/${String(cont.n).padStart(4, '0')}`,
+      trasgressore,
+      chiave,
+      targa: testoBreve(req.body.targa, 40).toUpperCase(),
+      luogo: testoBreve(req.body.luogo, 120),
+      fatto,
+      descrizione: testoBreve(req.body.descrizione, 2000),
+      agente: req.user._id,
+      agenteNome: [req.user.grado?.nome, nomeU(req.user), req.user.matricola && `(${req.user.matricola})`].filter(Boolean).join(' '),
+      codici: esito.voci.map((x) => x.id),
+      esito,
+    });
+    await log(req, 'verbale_emesso', `Verbale ${v.numero} a ${v.trasgressore}: ${Calcolo.euro(esito.totale)}`);
+    flash(req, `Verbale ${v.numero} registrato.`);
+    res.redirect('/verbali/' + v._id);
+  })
+);
+
+app.get(
+  '/verbali',
+  need('finanziere', 'ufficiale'),
+  ah(async (req, res) => {
+    const q = testoBreve(req.query.q, 80);
+    const filtro = req.user.ruolo === 'ufficiale' ? {} : { agente: req.user._id };
+    if (q) {
+      const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filtro.$or = [{ trasgressore: re }, { numero: re }, { targa: re }, { agenteNome: re }];
+    }
+    const lista = await Verbale.find(filtro).sort({ createdAt: -1 }).limit(200);
+    res.render('verbali', { title: 'Verbali', lista, q });
+  })
+);
+
+app.get(
+  '/verbali/:id',
+  need('finanziere', 'ufficiale'),
+  ah(async (req, res) => {
+    const v = mongoose.isValidObjectId(req.params.id) ? await Verbale.findById(req.params.id).populate('annullatoDa', 'nome cognome') : null;
+    if (!v || (req.user.ruolo !== 'ufficiale' && String(v.agente) !== String(req.user._id))) {
+      return res.status(404).render('errore', { msg: 'Verbale non trovato.' });
+    }
+    res.render('verbale', { title: `Verbale ${v.numero}`, v, testo: Calcolo.testo(v, v.esito) });
+  })
+);
+
+app.post(
+  '/verbali/:id/annulla',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    const v = mongoose.isValidObjectId(req.params.id) ? await Verbale.findById(req.params.id) : null;
+    if (!v) return res.redirect('/verbali');
+    const motivo = testoBreve(req.body.motivo, 300);
+    if (!motivo) flash(req, "Indica il motivo dell'annullamento.", 'err');
+    else if (!v.annullato) {
+      v.annullato = true;
+      v.annullatoDa = req.user._id;
+      v.motivoAnnullo = motivo;
+      await v.save();
+      await log(req, 'verbale_annullato', `Annullato il verbale ${v.numero} a ${v.trasgressore}: ${motivo}`);
+      flash(req, 'Verbale annullato: non conta più per la recidiva.');
+    }
+    res.redirect('/verbali/' + v._id);
   })
 );
 

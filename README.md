@@ -39,6 +39,12 @@ Metti le immagini in `public/gradi/` (vanno committate su GitHub: il disco di Re
 - **Personale**: Foglio matricole, Gestioni settimanali, Provvedimenti.
 - **Servizio** e **Amministrazione** (solo ufficiali): turni, utenti, gradi e spalline, registro, impostazioni.
 
+## Portale sanzioni e verbali
+- **Portale sanzioni** (`/sanzioni`, finanzieri e ufficiali): si cercano le violazioni e il sito calcola importo, punti, pena e sanzioni accessorie, poi registra il verbale numerato (`2026/0001`).
+- **Verbali** (`/verbali`): ogni finanziere vede i propri, gli ufficiali tutti e possono annullarli.
+- I codici stanno in `dati/codici.json`: per cambiare un importo si modifica lì. Codice della Strada dall'Allegato A della delibera SCS, Codice Penale dal foglio di Roma RP.
+- Regole in `public/calcolo-sanzioni.js`, solo per il Codice della Strada: +25% tra le 22:00 e le 07:00, massimo edittale se la stessa persona ha già la stessa violazione negli ultimi 24 mesi, scatti per km/h, +50% del danno (da € 4.001) per SCS-005. Il server rifà sempre il calcolo prima di salvare.
+
 ## Ruoli Discord automatici
 Servono `DISCORD_BOT_TOKEN` e `DISCORD_GUILD_ID` (il ruolo "In servizio" usa anche `DISCORD_ROLE_SERVIZIO`).
 - **Gradi**: per ogni grado si indica l'ID del ruolo Discord. Promozioni, degradazioni e cambi di grado dalle Matricole tolgono il ruolo vecchio e danno quello nuovo.

@@ -131,4 +131,29 @@ const Setting = mongoose.model(
   new Schema({ key: { type: String, unique: true }, value: String })
 );
 
-module.exports = { User, Grado, Link, Gestione, Categoria, Provvedimento, Log, Setting, Turno, ESITI };
+const Verbale = mongoose.model(
+  'Verbale',
+  new Schema(
+    {
+      numero: { type: String, unique: true, required: true }, // es. 2026/0001
+      trasgressore: { type: String, required: true, trim: true },
+      chiave: { type: String, required: true, index: true }, // nome normalizzato, per trovare i precedenti
+      targa: { type: String, default: '', trim: true },
+      luogo: { type: String, default: '', trim: true },
+      fatto: { type: String, required: true }, // data e ora locali del fatto, AAAA-MM-GGTHH:MM
+      descrizione: { type: String, default: '' },
+      agente: { type: Schema.Types.ObjectId, ref: 'User', index: true },
+      agenteNome: { type: String, default: '' }, // resta leggibile anche se l'account viene eliminato
+      codici: { type: [String], index: true },
+      esito: { type: Schema.Types.Mixed, required: true }, // risultato del calcolo al momento dell'emissione
+      annullato: { type: Boolean, default: false },
+      annullatoDa: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+      motivoAnnullo: { type: String, default: '' },
+    },
+    { timestamps: true }
+  )
+);
+
+const Contatore = mongoose.model('Contatore', new Schema({ _id: String, n: { type: Number, default: 0 } }));
+
+module.exports = { User, Grado, Link, Gestione, Categoria, Provvedimento, Log, Setting, Turno, Verbale, Contatore, ESITI };

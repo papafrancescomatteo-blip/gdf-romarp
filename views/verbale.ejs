@@ -1,0 +1,60 @@
+<%- include('partials/header') %>
+<% const t = v.esito; %>
+<header class="pagehead">
+  <div>
+    <h1>Verbale <%= v.numero %></h1>
+    <p class="sub"><%= v.agenteNome %></p>
+  </div>
+  <a class="btn" href="/sanzioni">Nuovo verbale</a>
+</header>
+
+<% if (v.annullato) { %><div class="flash err">Annullato da <%= nomeCompleto(v.annullatoDa) %>: <%= v.motivoAnnullo %></div><% } %>
+
+<div class="stats">
+  <div class="stat"><b class="sm"><%= euro(t.totale) %></b><span>Totale da pagare</span></div>
+  <div class="stat"><b class="sm"><%= t.punti %></b><span>Punti decurtati</span></div>
+  <div class="stat"><b class="sm"><%= penaTesto(t) %></b><span>Pena detentiva</span></div>
+</div>
+
+<div class="card">
+  <h2>Contestazione</h2>
+  <p><strong><%= v.trasgressore %></strong><%= v.targa ? ' · veicolo ' + v.targa : '' %><br><%= dataFatto(v.fatto) %><%= v.luogo ? ' · ' + v.luogo : '' %></p>
+  <div class="scroll"><table>
+    <thead><tr><th>Codice</th><th>Violazione</th><th>Calcolo</th><th>Importo</th></tr></thead>
+    <tbody>
+    <% t.voci.forEach(function(x){ %>
+      <tr><td class="nw"><%= x.codice %></td><td><%= x.titolo %></td><td><%= x.motivi.join('; ') || '—' %></td><td class="nw"><%= euro(x.importo) %></td></tr>
+    <% }) %>
+    </tbody>
+  </table></div>
+  <% if (t.accessorie.length) { %><p><strong>Sanzioni accessorie:</strong> <%= t.accessorie.join('; ') %></p><% } %>
+  <% if (t.querela.length) { %><p><strong>Procedibile a querela:</strong> <%= t.querela.join(', ') %></p><% } %>
+  <% if (v.descrizione) { %><p style="white-space:pre-line"><strong>Fatti:</strong> <%= v.descrizione %></p><% } %>
+</div>
+
+<div class="card">
+  <h2>Testo da incollare</h2>
+  <label for="testo">Pronto per Discord o per il fascicolo</label>
+  <textarea id="testo" rows="14" readonly><%= testo %></textarea>
+  <p><button type="button" id="copia">Copia testo</button></p>
+</div>
+
+<% if (me.ruolo === 'ufficiale' && !v.annullato) { %>
+<div class="card">
+  <h2>Annulla il verbale</h2>
+  <form method="post" action="/verbali/<%= v._id %>/annulla" class="row">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div><label for="motivo">Motivo</label><input id="motivo" name="motivo" maxlength="300" required></div>
+    <button class="danger">Annulla verbale</button>
+  </form>
+</div>
+<% } %>
+<script>
+document.getElementById('copia').addEventListener('click', async function () {
+  var a = document.getElementById('testo'), b = this;
+  try { await navigator.clipboard.writeText(a.value); b.textContent = 'Testo copiato'; }
+  catch (e) { a.focus(); a.select(); b.textContent = 'Premi Ctrl+C per copiare'; }
+  setTimeout(function () { b.textContent = 'Copia testo'; }, 2000);
+});
+</script>
+<%- include('partials/footer') %>

@@ -195,6 +195,38 @@ details form{margin-top:10px}
 .tile.off{opacity:.55;border-bottom-color:var(--rule)}
 @media(prefers-reduced-motion:reduce){.tile{transition:none}.tile:hover{transform:none}}
 
+/* portale sanzioni */
+.sanz{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr);gap:20px;align-items:start}
+.riep{position:sticky;top:20px;max-height:calc(100vh - 40px);overflow:auto;border-top:6px solid var(--yellow)}
+.vel{padding:14px 0;border-top:1px solid var(--rule2);border-bottom:1px solid var(--rule2)}
+.cod{list-style:none;margin:0;padding:0}
+.cod li{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:11px 0;border-bottom:1px solid var(--rule2)}
+.cod li:last-child{border-bottom:0}
+.cod b,.voce b{display:block;font-weight:600;line-height:1.3}
+.cod small,.voce small{display:block;color:var(--mut);font-size:.86rem}
+.cod button{flex:none}
+.voce{padding:12px 0;border-bottom:1px solid var(--rule2)}
+.voce-t{display:flex;justify-content:space-between;gap:14px}
+.voce-t strong{white-space:nowrap}
+.voce .campo{margin:8px 0}
+.voce .campo input{width:100%}
+.voce>button.sec{margin:8px 0}
+.voce details p{margin:6px 0;font-size:.9rem;color:var(--mut)}
+button.togli{background:none;border:0;padding:6px 0 0;color:var(--err);font-size:.88rem;text-decoration:underline}
+button.togli:hover{background:none;color:#85231e}
+.riep dl{margin:14px 0}
+.riep dl>div{display:flex;justify-content:space-between;gap:14px;padding:4px 0}
+.riep dt{color:var(--mut)}
+.riep dd{margin:0;font-weight:600;text-align:right}
+.riep dl .grande{align-items:baseline}
+.riep dl .grande dd{font-family:var(--display);font-weight:700;font-size:2.1rem;line-height:1.1}
+.riep ul{margin:0 0 14px;padding-left:20px}
+.riep .actions{margin-top:14px}
+.riep .actions button{text-align:center}
+button:disabled,button:disabled:hover{opacity:.5;cursor:not-allowed}
+.avviso{margin:0 0 12px;padding:9px 13px;background:var(--warn-bg);color:var(--warn);border-radius:3px;font-size:.92rem;font-weight:500}
+@media(max-width:1180px){.sanz{grid-template-columns:minmax(0,1fr)}.riep{position:static;max-height:none}}
+
 /* documenti */
 .docs{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));margin-bottom:24px;align-items:start}
 .doc{display:flex;gap:16px;background:var(--panel);border:1px solid var(--rule);border-left:6px solid var(--yellow);border-radius:6px;padding:18px 20px}
