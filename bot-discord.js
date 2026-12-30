@@ -3,12 +3,13 @@
 // Serve "Server Members Intent" attivo nel Developer Portal di Discord.
 const bcrypt = require('bcryptjs');
 const { User, Grado, Log, Ingresso } = require('./models');
+const { getSetting, setSetting, syncRuoli, normMatricola, prossimaMatricola, tempPassword, slug } = require('./comune');
 const RUOLI = require('./dati/ruoli-discord.json');
 
 const API = 'https://discord.com/api/v10';
 const attesa = (ms) => new Promise((r) => setTimeout(r, ms));
 
-module.exports = function creaBot({ getSetting, setSetting, syncRuoli, normMatricola, prossimaMatricola, tempPassword, slug }) {
+module.exports = function creaBot() {
   const attivo = () => !!(process.env.DISCORD_BOT_TOKEN && process.env.DISCORD_GUILD_ID);
   const guild = () => `/guilds/${process.env.DISCORD_GUILD_ID}`;
   const stato = { ultimo: null, errore: '' };
@@ -36,7 +37,7 @@ module.exports = function creaBot({ getSetting, setSetting, syncRuoli, normMatri
 
   // ---------- dati iniziali (una sola volta, poi si modificano dal sito) ----------
   async function precaricaRuoli() {
-    if (await getSetting('ruoliDiscordPrecaricati')) return;
+    if ((await getSetting('ruoliDiscordPrecaricati')) || !(await Grado.countDocuments())) return;
     const perNome = new Map(RUOLI.gradi.map((g) => [slug(g.nome), g]));
     for (const g of await Grado.find()) {
       const r = perNome.get(slug(g.nome));
@@ -271,8 +272,22 @@ module.exports = function creaBot({ getSetting, setSetting, syncRuoli, normMatri
     }
   }
 
+  // ---------- bot separato (bot.js su un hosting) ----------
+  // Il bot separato lascia un segnale a ogni controllo: finché è recente il sito non controlla gli ingressi.
+  const segnala = () => setSetting('botEsterno', JSON.stringify({ ultimo: Date.now(), errore: stato.errore }));
+  async function esterno() {
+    try {
+      const s = JSON.parse(await getSetting('botEsterno'));
+      return Date.now() - s.ultimo < 3 * 60 * 1000 ? s : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
   return {
     attivo,
+    esterno,
+    segnala,
     stato,
     precaricaRuoli,
     inviaGestione,
@@ -281,8 +296,15 @@ module.exports = function creaBot({ getSetting, setSetting, syncRuoli, normMatri
     nuoveCredenziali: (id) => inCoda(() => nuoveCredenziali(id)),
     avvia() {
       if (!attivo()) return;
-      this.controlla();
-      setInterval(() => this.controlla(), 60 * 1000);
+      const giro = async () => {
+        try {
+          if (!(await esterno())) await this.controlla();
+        } catch (e) {
+          console.error('Bot Discord:', e.message);
+        }
+      };
+      giro();
+      setInterval(giro, 60 * 1000);
     },
   };
 };
