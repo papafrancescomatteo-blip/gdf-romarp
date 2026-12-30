@@ -46,7 +46,8 @@ Metti le immagini in `public/gradi/` (vanno committate su GitHub: il disco di Re
 - Regole in `public/calcolo-sanzioni.js`, solo per il Codice della Strada: +25% tra le 22:00 e le 07:00, massimo edittale se la stessa persona ha già la stessa violazione negli ultimi 24 mesi, scatti per km/h, +50% del danno (da € 4.001) per SCS-005. Il server rifà sempre il calcolo prima di salvare.
 
 ## Bot Discord
-Servono `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` e l'interruttore **Server Members Intent** attivo (Developer Portal → Bot). Il bot è in `bot-discord.js` e usa solo l'API REST: su Discord appare offline, è normale.
+Servono `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` e l'interruttore **Server Members Intent** attivo (Developer Portal → Bot). Il bot è in `bot-discord.js` e usa l'API REST.
+- **Bot separato** (`bot.js`): si carica su un hosting insieme a `bot-discord.js`, `comune.js`, `models.js` e `dati/ruoli-discord.json`. Finché è acceso, il sito smette di controllare gli ingressi; se si spegne, riprende il sito.
 - **Ingressi** (`/ingressi`, ufficiali): ogni minuto il sito cerca chi ha ricevuto il ruolo base, crea account e matricola e manda le credenziali in privato. Nome e matricola si leggono dal soprannome, il grado dai ruoli (altrimenti Allievo Finanziere).
 - Chi aveva già il ruolo al primo collegamento, o ha lo stesso nome di un account esistente, va approvato a mano.
 - **Gestioni**: ogni gestione salvata viene pubblicata nel canale scelto in Impostazioni.
