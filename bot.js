@@ -1,9 +1,11 @@
 // Bot Discord separato, da tenere acceso su un hosting. Usa lo stesso database del sito.
 // Crea account e matricole a chi riceve il ruolo base; le gestioni le pubblica il sito quando vengono salvate.
 require('dotenv').config({ path: require('path').join(__dirname, '.env') });
+process.env.TZ = 'Europe/Rome'; // le settimane del servizio seguono l'ora italiana
 const mongoose = require('mongoose');
 const { Client, GatewayIntentBits, Events, Partials, ActivityType } = require('discord.js');
 const creaBot = require('./bot-discord');
+const comandi = require('./comandi');
 
 const mancano = ['DISCORD_BOT_TOKEN', 'DISCORD_GUILD_ID', 'MONGODB_URI', 'SITE_URL'].filter((k) => !process.env[k]);
 if (mancano.length) {
@@ -33,7 +35,16 @@ const client = new Client({
   partials: [Partials.GuildMember], // senza, i cambi di ruolo dei membri non in memoria non arrivano
   presence: { activities: [{ name: 'Guardia di Finanza Roma RP', type: ActivityType.Watching }] },
 });
-client.once(Events.ClientReady, (c) => console.log(`Bot online come ${c.user.tag}`));
+client.once(Events.ClientReady, async (c) => {
+  console.log(`Bot online come ${c.user.tag}`);
+  try {
+    await comandi.registra(c);
+    console.log('Comandi del servizio pronti.');
+  } catch (e) {
+    console.error('Comandi non registrati: invita di nuovo il bot con lo scope "applications.commands".', e.message);
+  }
+});
+client.on(Events.InteractionCreate, comandi.gestisci);
 client.on(Events.GuildMemberAdd, presto);
 client.on(Events.GuildMemberUpdate, presto);
 client.on(Events.Error, (e) => console.error('Discord:', e.message));

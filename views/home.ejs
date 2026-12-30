@@ -35,9 +35,15 @@
   <% if (me.ruolo !== 'prefettura') { %>
   <div class="azione">
     <div>
-      <div class="stato <%= turno ? 'on' : 'off' %>"><span class="dot"></span><%= turno ? 'In servizio' : 'Fuori servizio' %></div>
-      <% if (turno) { %><div class="timer" id="timer" data-start="<%= turno.inizio.toISOString() %>">00:00:00</div><% } %>
+      <div class="stato <%= turno && !turno.pausaDa ? 'on' : 'off' %>"><span class="dot"></span><%= !turno ? 'Fuori servizio' : turno.pausaDa ? 'In pausa' : 'In servizio' %></div>
+      <% if (turno) { %><div class="timer" id="timer" data-fatti="<%= msTurno(turno) %>"<%= turno.pausaDa ? ' data-fermo' : '' %>>00:00:00</div><% } %>
     </div>
+    <% if (turno) { %>
+    <form method="post" action="/turno/<%= turno.pausaDa ? 'ripresa' : 'pausa' %>">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <button class="<%= turno.pausaDa ? 'btn-big' : 'btn-big btn-stop' %>"><%= turno.pausaDa ? 'Riprendi turno' : 'Metti in pausa' %></button>
+    </form>
+    <% } %>
     <form method="post" action="/turno/<%= turno ? 'fine' : 'inizio' %>">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <button class="btn-big <%= turno ? 'btn-stop' : '' %>"><%= turno ? 'Termina turno' : 'Inizia turno' %></button>
@@ -150,10 +156,10 @@
 
 <% if (turno) { %>
 <script>
-(function(){var el=document.getElementById('timer');if(!el)return;var s=new Date(el.dataset.start).getTime();
+(function(){var el=document.getElementById('timer');if(!el)return;var s=Date.now()-Number(el.dataset.fatti);
 function p(n){return String(n).padStart(2,'0')}
 function t(){var x=Math.max(0,Math.floor((Date.now()-s)/1000));el.textContent=p(Math.floor(x/3600))+':'+p(Math.floor(x%3600/60))+':'+p(x%60)}
-t();setInterval(t,1000);})();
+t();if(!('fermo' in el.dataset))setInterval(t,1000);})();
 </script>
 <% } %>
 <%- include('partials/footer') %>

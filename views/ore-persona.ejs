@@ -19,7 +19,7 @@
         <input type="hidden" name="_csrf" value="<%= csrf %>">
         <div><label for="i<%= t._id %>">Inizio</label><input type="datetime-local" id="i<%= t._id %>" name="inizio" value="<%= oraCampo(t.inizio) %>" required></div>
         <div><label for="f<%= t._id %>">Fine<%= t.fine ? '' : ' (vuoto = ancora in servizio)' %></label><input type="datetime-local" id="f<%= t._id %>" name="fine" value="<%= t.fine ? oraCampo(t.fine) : '' %>" <%= t.fine ? 'required' : '' %>></div>
-        <div class="durata"><b><%= fmtMin(t.fine ? t.durataMin : Math.round((Date.now() - t.inizio) / 60000)) %></b><% if (!t.fine) { %><span class="tag ok">in servizio</span><% } else if (t.corretto) { %><span class="tag">modificato</span><% } %></div>
+        <div class="durata"><b><%= fmtMin(minutiTurno(t)) %></b><% if (!t.fine) { %><span class="tag <%= t.pausaDa ? '' : 'ok' %>"><%= t.pausaDa ? 'in pausa' : 'in servizio' %></span><% } else if (t.corretto) { %><span class="tag">modificato</span><% } %><% if (t.pausaMs >= 60000) { %><small class="muted">tolti <%= fmtMin(Math.round(t.pausaMs / 60000)) %> di pausa</small><% } %></div>
         <button>Salva</button>
       </form>
       <form method="post" action="/ore/turni/<%= t._id %>/elimina" onsubmit="return confirm('Togliere questo turno?')"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="danger">Togli</button></form>

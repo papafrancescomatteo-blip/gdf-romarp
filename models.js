@@ -133,7 +133,9 @@ const Turno = mongoose.model(
       utente: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
       inizio: { type: Date, required: true },
       fine: { type: Date, default: null },
-      durataMin: { type: Number, default: 0 },
+      durataMin: { type: Number, default: 0 }, // pause escluse
+      pausaDa: { type: Date, default: null }, // inizio della pausa in corso
+      pausaMs: { type: Number, default: 0 }, // pause già concluse
       chiusoDa: { type: Schema.Types.ObjectId, ref: 'User', default: null },
       corretto: { type: Boolean, default: false }, // aggiunto o modificato a mano dal portale ore
     },

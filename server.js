@@ -11,6 +11,8 @@ const mongoose = require('mongoose');
 const { User, Grado, Link, Gestione, Categoria, Provvedimento, Log, Setting, Turno, Azzeramento, Verbale, Contatore, Ingresso, ESITI } = require('./models');
 const { getSetting, setSetting, tempPassword, slug, normMatricola, prossimaMatricola, discordBase, isRoleId, RUOLI_KEYS, contaAvvertimento, contaAvvertimenti, ruoliCfg, importaDaDiscord, syncRuoli } = require('./comune');
 const creaBot = require('./bot-discord');
+const servizio = require('./servizio');
+const { lunedi, piuGiorni, msTurno, minutiTurno, minutiRange, discordOn, discordRole, fissaFine, chiudiTurno } = servizio;
 const { consiglia, ore: oreTesto } = require('./consigli');
 const Calcolo = require('./public/calcolo-sanzioni');
 const CODICI = require('./dati/codici.json');
@@ -34,7 +36,9 @@ app.locals.ESITI = ESITI;
 app.locals.d = (x) => (x ? new Date(x).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' }) : '—');
 app.locals.fineProvv = (p) => (p.finoA ? ' · ' + p.finoA : p.dataScadenza ? ' fino al ' + app.locals.d(p.dataScadenza) : '');
 app.locals.dt = (x) => (x ? new Date(x).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Rome' }) : '—');
-app.locals.fmtMin = (m) => `${Math.floor((m || 0) / 60)}h ${String((m || 0) % 60).padStart(2, '0')}m`;
+app.locals.fmtMin = servizio.fmtMin;
+app.locals.minutiTurno = minutiTurno;
+app.locals.msTurno = msTurno;
 app.locals.nomeCompleto = (u) => (u ? `${u.nome} ${u.cognome}`.trim() || u.username : '—');
 
 // protezioni del browser: niente pagine del portale dentro altri siti, moduli solo verso il portale
@@ -124,63 +128,13 @@ app.use(
 const nomeU = (u) => (u ? `${u.nome} ${u.cognome}`.trim() || u.username : '—');
 
 // settimane e turni
-const lunedi = (d = new Date()) => {
-  const x = new Date(d);
-  x.setHours(0, 0, 0, 0);
-  x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
-  return x;
-};
-const piuGiorni = (d, n) => {
-  const x = new Date(d);
-  x.setDate(x.getDate() + n); // a calendario: regge anche i cambi di ora legale
-  return x;
-};
 const isoDay = (d) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const minutiRange = async (from, to, utente = null) => {
-  const q = { inizio: { $gte: from, $lt: to } };
-  if (utente) q.utente = utente;
-  const out = {};
-  for (const t of await Turno.find(q)) {
-    const m = t.fine ? t.durataMin : Math.round((Date.now() - t.inizio) / 60000);
-    out[t.utente] = (out[t.utente] || 0) + m;
-  }
-  return out;
-};
-
-// ruolo "In servizio" su Discord (opzionale: serve DISCORD_BOT_TOKEN, DISCORD_GUILD_ID, DISCORD_ROLE_SERVIZIO)
-const discordOn = () =>
-  !!(process.env.DISCORD_BOT_TOKEN && process.env.DISCORD_GUILD_ID && process.env.DISCORD_ROLE_SERVIZIO);
-async function discordRole(user, add) {
-  if (!discordOn() || !user.discordId) return { ok: false, skipped: true };
-  try {
-    const r = await fetch(
-      `https://discord.com/api/v10/guilds/${process.env.DISCORD_GUILD_ID}/members/${user.discordId}/roles/${process.env.DISCORD_ROLE_SERVIZIO}`,
-      {
-        method: add ? 'PUT' : 'DELETE',
-        headers: { Authorization: `Bot ${process.env.DISCORD_BOT_TOKEN}`, 'X-Audit-Log-Reason': 'Turno GdF Roma RP' },
-      }
-    );
-    return { ok: r.ok };
-  } catch (e) {
-    console.error('Discord:', e.message);
-    return { ok: false };
-  }
-}
-
 // testo da aggiungere ai messaggi per l'utente
 const esitoSync = (r) => {
   if (!r || r.skipped) return '';
   return r.ok ? ' Ruoli Discord aggiornati.' : ` Ruoli Discord NON aggiornati (${r.motivo}).`;
 };
-
-async function chiudiTurno(t, user, chiusoDa = null) {
-  t.fine = new Date();
-  t.durataMin = Math.max(0, Math.round((t.fine - t.inizio) / 60000));
-  t.chiusoDa = chiusoDa;
-  await t.save();
-  return discordRole(user, false);
-}
 
 // spalline: collega public/gradi/<nome-del-grado>.png ai gradi senza immagine
 const ORDINE_CATEGORIE = [
@@ -998,49 +952,17 @@ app.post(
 );
 
 // ---------- turni (shift) ----------
-app.post(
-  '/turno/inizio',
-  need('finanziere', 'ufficiale'),
-  ah(async (req, res) => {
-    if (await Turno.exists({ utente: req.user._id, fine: null })) {
-      flash(req, 'Sei già in servizio.', 'err');
-      return res.redirect('/');
-    }
-    const sosp = await Provvedimento.findOne({
-      utente: req.user._id,
-      tipo: 'sospensione',
-      attivo: true,
-      $or: [{ dataScadenza: null }, { dataScadenza: { $gt: new Date() } }],
-    });
-    if (sosp) {
-      flash(req, `Sei sospeso dal servizio (${sosp.categoria}): non puoi iniziare un turno.`, 'err');
-      return res.redirect('/');
-    }
-    await Turno.create({ utente: req.user._id, inizio: new Date() });
-    const d = await discordRole(req.user, true);
-    if (d.skipped || d.ok) flash(req, d.ok ? 'Turno iniziato: ruolo "In servizio" assegnato su Discord.' : 'Turno iniziato.');
-    else flash(req, 'Turno iniziato, ma non sono riuscito ad assegnare il ruolo su Discord.', 'err');
-    res.redirect('/');
-  })
-);
-
-app.post(
-  '/turno/fine',
-  need('finanziere', 'ufficiale'),
-  ah(async (req, res) => {
-    const t = await Turno.findOne({ utente: req.user._id, fine: null });
-    if (!t) {
-      flash(req, 'Non hai un turno in corso.', 'err');
-      return res.redirect('/');
-    }
-    const d = await chiudiTurno(t, req.user, req.user._id);
-    const durata = app.locals.fmtMin(t.durataMin);
-    if (d.skipped || d.ok) flash(req, `Turno concluso: ${durata}.${d.ok ? ' Ruolo "In servizio" rimosso.' : ''}`);
-    else flash(req, `Turno concluso (${durata}), ma non sono riuscito a rimuovere il ruolo su Discord.`, 'err');
-    res.redirect('/');
-  })
-);
-
+for (const [percorso, azione] of [['inizio', servizio.inizia], ['pausa', servizio.pausa], ['ripresa', servizio.riprendi], ['fine', servizio.termina]]) {
+  app.post(
+    '/turno/' + percorso,
+    need('finanziere', 'ufficiale'),
+    ah(async (req, res) => {
+      const r = await azione(req.user);
+      flash(req, r.testo, r.ok ? 'ok' : 'err');
+      res.redirect('/');
+    })
+  );
+}
 app.get(
   '/turni',
   need('ufficiale'),
@@ -1126,7 +1048,7 @@ async function quadroOre(da) {
     const id = String(u._id);
     const t = suoiTurni.get(id) || [], p = suoiProvv.get(id) || [], voce = voci.get(id) || null;
     if (!t.length && !voce && (u.ruolo === 'ufficiale' || u.createdAt >= a)) continue;
-    const min = t.reduce((n, x) => n + (x.fine ? x.durataMin : Math.round((ora - x.inizio) / 60000)), 0);
+    const min = t.reduce((n, x) => n + minutiTurno(x, ora), 0);
     const validi = p.filter((x) => x.attivo && (!x.dataScadenza || x.dataScadenza > ora));
     const succ = gradoDopo(gradi, u.grado);
     const applicato = p.find((x) => x.settimanaOre === settimana && !x.revocatoDa);
@@ -1251,7 +1173,8 @@ app.post(
         utente: t.utente,
         inizio: t.inizio,
         fine: t.fine || ora,
-        durataMin: t.fine ? t.durataMin : Math.max(0, Math.round((ora - t.inizio) / 60000)),
+        durataMin: minutiTurno(t, ora),
+        pausaMs: (t.pausaMs || 0) + (t.pausaDa ? Math.max(0, ora - t.pausaDa) : 0),
         chiusoDa: t.chiusoDa || null,
         corretto: !!t.corretto,
       })),
@@ -1259,6 +1182,8 @@ app.post(
     await Turno.deleteMany({ _id: { $in: turni.filter((t) => t.fine).map((t) => t._id) } });
     for (const t of turni.filter((x) => !x.fine)) {
       t.inizio = ora;
+      t.pausaMs = 0;
+      if (t.pausaDa) t.pausaDa = ora;
       await t.save();
     }
     await log(req, 'turni_azzerati', `${descrizione}: azzerati ${turni.length} turni`);
@@ -1337,8 +1262,7 @@ app.post(
     }
     const prima = testoTurno(t), eraAperto = !t.fine;
     t.inizio = inizio;
-    t.fine = fine;
-    t.durataMin = fine ? Math.round((fine - inizio) / 60000) : 0;
+    if (fine) fissaFine(t, fine);
     t.corretto = true;
     if (fine && eraAperto) t.chiusoDa = req.user._id;
     await t.save();
