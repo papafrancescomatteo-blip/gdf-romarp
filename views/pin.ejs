@@ -1,0 +1,18 @@
+<%- include('partials/header') %>
+<div class="card" style="max-width:480px">
+  <h1><%= nuovo ? 'Scegli il PIN' : 'Inserisci il PIN' %></h1>
+  <p class="sub" style="margin-bottom:20px"><%= nuovo
+    ? 'Gradi e spalline, Registro attività e Impostazioni si aprono solo con un PIN. Scegline uno da 4 a 8 cifre: varrà per tutti gli ufficiali.'
+    : 'Serve per aprire Gradi e spalline, Registro attività e Impostazioni. Dopo 30 minuti senza usarle viene richiesto di nuovo.' %></p>
+  <form method="post" action="/pin">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <input type="hidden" name="torna" value="<%= torna %>">
+    <div class="row">
+      <div><label for="pin">PIN</label><input type="password" id="pin" name="pin" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" title="Da 4 a 8 cifre" autocomplete="off" required autofocus></div>
+      <% if (nuovo) { %><div><label for="conferma">Ripeti il PIN</label><input type="password" id="conferma" name="conferma" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" title="Da 4 a 8 cifre" autocomplete="off" required></div><% } %>
+    </div>
+    <button><%= nuovo ? 'Salva il PIN' : 'Apri' %></button>
+    <a class="btn sec" href="/">Torna alla home</a>
+  </form>
+</div>
+<%- include('partials/footer') %>
