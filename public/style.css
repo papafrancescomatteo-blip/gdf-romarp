@@ -230,6 +230,15 @@ button.togli:hover{background:none;color:#6e1a14}
 .riep .actions{margin-top:14px}
 .avviso{margin:0 0 12px;padding:10px 14px;background:var(--warn-bg);color:var(--warn);border-radius:3px;font-weight:600}
 
+/* ---------- portale ore ---------- */
+.sett{margin-bottom:22px}
+.sett>div{flex:0 1 330px}
+.righe li.turno{align-items:flex-end}
+.turno form.row{flex:1 1 520px;margin:0}
+.turno .durata{flex:0 0 130px;min-width:0}
+.turno .durata b{font-size:1.15rem}
+#tab-ore .bar{min-width:110px}
+
 /* ---------- ingressi, utenti, documenti ---------- */
 .ingr,.ingr form,.gest{display:flex;flex-wrap:wrap;gap:8px}
 .ingr form,.gest form{margin:0}

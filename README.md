@@ -48,6 +48,9 @@ Metti le immagini in `public/gradi/` (vanno committate su GitHub: il disco di Re
 ## Schede dei provvedimenti
 Ogni provvedimento registrato pubblica una scheda su Discord con il ping della persona (canale in Impostazioni, altrimenti quello delle gestioni). Avvertimenti e sospensioni dati a mano su Discord vengono importati nello storico, così il conteggio continua dal numero giusto.
 
+## Portale ore
+Gli ufficiali vedono le ore di ogni settimana, aggiungono, correggono o tolgono turni e possono azzerarli tutti (con ripristino). Sotto le ore minime (5) viene consigliato un avvertimento, dalle ore premio (10) una promozione o una nota di merito: le soglie si cambiano nella pagina e nulla si applica da solo.
+
 ## PIN delle pagine riservate
 Gradi, Registro attività e Impostazioni chiedono un PIN unico per tutti gli ufficiali. Lo sceglie il primo ufficiale che apre una di queste pagine e si cambia da Impostazioni. È salvato cifrato nel database: non scriverlo mai nel codice. Se viene dimenticato, imposta `PIN_RISERVATO` su Render.
 

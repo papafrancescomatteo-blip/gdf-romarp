@@ -1,0 +1,90 @@
+<%- include('partials/header') %>
+<header class="pagehead">
+  <div><h1>Portale ore</h1><p class="sub">Ore di servizio di ogni persona, settimana per settimana, con il provvedimento consigliato. I consigli non applicano niente da soli.</p></div>
+  <a class="btn" href="/gestioni/nuova?settimana=<%= settimana %>">Compila la gestione</a>
+</header>
+
+<form method="get" action="/ore" class="row sett">
+  <a class="btn sec" href="/ore?settimana=<%= prima %>">Settimana prima</a>
+  <div><label for="sett">Settimana dal <%= d(da) %> al <%= d(ultimo) %><%= inCorso ? ' (in corso)' : '' %></label><input type="date" id="sett" name="settimana" value="<%= settimana %>" onchange="this.form.submit()"></div>
+  <% if (!inCorso) { %><a class="btn sec" href="/ore?settimana=<%= dopo %>">Settimana dopo</a><% } %>
+</form>
+
+<% const conta = function(s){ return righe.filter(function(r){ return r.c && r.c.stato === s; }).length; }; %>
+<div class="stats">
+  <div class="stat"><b><%= fmtMin(totale) %></b><span>Ore totali</span></div>
+  <div class="stat"><b><%= conta('sopra') %></b><span>Da premiare (<%= oreTesto(soglie.promo * 60) %> o più)</span></div>
+  <div class="stat"><b><%= conta('ok') %></b><span>A posto (almeno <%= oreTesto(soglie.minime * 60) %>)</span></div>
+  <div class="stat"><b><%= conta('sotto') %></b><span>Sotto il minimo</span></div>
+</div>
+
+<div class="card scroll">
+  <% if (!righe.length) { %><p class="muted">Nessuna persona in organico in questa settimana.</p><% } else { %>
+  <div class="cerca-tab"><label for="cerca">Cerca una persona</label><input type="search" id="cerca" data-filtra="#tab-ore" placeholder="Nome o matricola"></div>
+  <table id="tab-ore">
+    <thead><tr><th>Militare</th><th>Ore</th><th>Turni</th><th>Consiglio</th><th></th></tr></thead>
+    <tbody>
+    <% righe.forEach(function(r){ var c = r.c; %>
+      <tr data-cerca="<%= nomeCompleto(r.u) %> <%= r.u.matricola %>">
+        <td><b><%= nomeCompleto(r.u) %></b><br><small class="muted"><%= [r.u.matricola, r.u.grado ? r.u.grado.nome : ''].filter(Boolean).join(', ') %></small></td>
+        <td class="nw"><%= fmtMin(r.min) %><% if (r.aperto) { %> <span class="tag ok">in servizio</span><% } %><div class="bar"><i style="width:<%= Math.min(100, Math.round(r.min / (soglie.minime * 60) * 100)) %>%"></i></div></td>
+        <td><%= r.turni %></td>
+        <td><% if (!c) { %><span class="muted">Ufficiale</span><% } else { %><span class="tag <%= { sopra: 'promozione', ok: 'ok', sotto: c.azione, neutro: '' }[c.stato] %>"><%= c.titolo %></span><% if (c.perche) { %><br><small class="muted"><%= c.perche %></small><% } } %><% if (r.voce) { %><br><small class="muted">In gestione: <%= String(r.voce.ore).replace('.', ',') %> ore, <%= r.voce.esito %></small><% } %></td>
+        <td><div class="gest">
+          <a class="btn sec" href="/ore/<%= r.u._id %>?settimana=<%= settimana %>">Turni</a>
+          <% if (r.applicato) { %><span class="tag">Applicato: <%= r.applicato %></span>
+          <% } else if (c && c.azione) { %><a class="btn" href="/provvedimenti?utente=<%= r.u._id %>&amp;consiglio=<%= c.azione %>&amp;settimana=<%= settimana %>">Applica</a><% } %>
+        </div></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</div>
+
+<div class="grid">
+  <section class="card">
+    <h2>Soglie settimanali</h2>
+    <form method="post" action="/ore/soglie">
+      <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="settimana" value="<%= settimana %>">
+      <div class="row">
+        <div><label for="minime">Ore minime</label><input type="number" id="minime" name="minime" min="0.5" max="168" step="0.5" value="<%= soglie.minime %>" required></div>
+        <div><label for="promo">Ore per il premio</label><input type="number" id="promo" name="promo" min="1" max="168" step="0.5" value="<%= soglie.promo %>" required></div>
+      </div>
+      <p class="muted">Sotto le ore minime viene consigliato un avvertimento. Dalle ore per il premio in su, una promozione o una nota di merito.</p>
+      <button>Salva soglie</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Azzera i turni di tutti</h2>
+    <form method="post" action="/ore/azzera">
+      <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="settimana" value="<%= settimana %>">
+      <div class="row">
+        <div><label for="ambito">Cosa azzerare</label><select id="ambito" name="ambito">
+          <option value="settimana">Solo questa settimana (<%= nSettimana %> turni)</option>
+          <option value="tutto">Tutto lo storico (<%= nTutti %> turni)</option>
+        </select></div>
+        <div><label for="conf">Scrivi AZZERA per confermare</label><input id="conf" name="conferma" autocomplete="off" required pattern="[Aa][Zz][Zz][Ee][Rr][Aa]"></div>
+      </div>
+      <p class="muted">Chi è in servizio resta in servizio e riparte da zero. I turni tolti restano in archivio e puoi ripristinarli.</p>
+      <button class="danger">Azzera i turni</button>
+    </form>
+  </section>
+</div>
+
+<% if (archivio.length) { %>
+<div class="card scroll">
+  <h2>Azzeramenti recenti</h2>
+  <table>
+    <thead><tr><th>Data</th><th>Cosa</th><th>Turni</th><th>Fatto da</th><th></th></tr></thead>
+    <tbody>
+    <% archivio.forEach(function(a){ %>
+      <tr><td class="nw"><%= dt(a.createdAt) %></td><td><%= a.descrizione %></td><td><%= a.turni.length %></td><td><%= nomeCompleto(a.autore) %></td>
+      <td><% if (a.ripristinato) { %><span class="muted">Ripristinato</span><% } else { %><form method="post" action="/ore/azzeramenti/<%= a._id %>/ripristina" class="inline" onsubmit="return confirm('Rimettere questi turni?')"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="sec">Ripristina</button></form><% } %></td></tr>
+    <% }) %>
+    </tbody>
+  </table>
+</div>
+<% } %>
+<%- include('partials/footer') %>

@@ -1,4 +1,5 @@
 require('dotenv').config();
+process.env.TZ = 'Europe/Rome'; // settimane e turni seguono l'ora italiana anche se il server è altrove
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -7,9 +8,10 @@ const session = require('express-session');
 const MongoStore = require('connect-mongo');
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
-const { User, Grado, Link, Gestione, Categoria, Provvedimento, Log, Setting, Turno, Verbale, Contatore, Ingresso, ESITI } = require('./models');
+const { User, Grado, Link, Gestione, Categoria, Provvedimento, Log, Setting, Turno, Azzeramento, Verbale, Contatore, Ingresso, ESITI } = require('./models');
 const { getSetting, setSetting, tempPassword, slug, normMatricola, prossimaMatricola, discordBase, isRoleId, RUOLI_KEYS, contaAvvertimento, contaAvvertimenti, ruoliCfg, importaDaDiscord, syncRuoli } = require('./comune');
 const creaBot = require('./bot-discord');
+const { consiglia, ore: oreTesto } = require('./consigli');
 const Calcolo = require('./public/calcolo-sanzioni');
 const CODICI = require('./dati/codici.json');
 
@@ -126,6 +128,11 @@ const lunedi = (d = new Date()) => {
   const x = new Date(d);
   x.setHours(0, 0, 0, 0);
   x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+  return x;
+};
+const piuGiorni = (d, n) => {
+  const x = new Date(d);
+  x.setDate(x.getDate() + n); // a calendario: regge anche i cambi di ora legale
   return x;
 };
 const isoDay = (d) =>
@@ -416,7 +423,8 @@ app.get(
     if (r !== 'prefettura') {
       data.turno = await Turno.findOne({ utente: req.user._id, fine: null });
       const da = lunedi();
-      data.minSettimana = (await minutiRange(da, new Date(da.getTime() + 7 * 864e5), req.user._id))[req.user._id] || 0;
+      data.minSettimana = (await minutiRange(da, piuGiorni(da, 7), req.user._id))[req.user._id] || 0;
+      data.oreMinime = (await soglieOre()).minime;
     }
     if (r === 'finanziere') {
       const gest = await Gestione.find({ 'voci.utente': req.user._id }).sort({ settimana: -1 }).limit(2);
@@ -659,12 +667,13 @@ app.get(
     const finanzieri = await User.find({ ruolo: 'finanziere', attivo: true }).populate('grado');
     finanzieri.sort((a, b) => (b.grado?.ordine || 0) - (a.grado?.ordine || 0) || a.cognome.localeCompare(b.cognome));
     const da = req.query.settimana ? lunedi(new Date(req.query.settimana + 'T12:00:00')) : lunedi();
-    const mins = await minutiRange(da, new Date(da.getTime() + 7 * 864e5));
+    const mins = await minutiRange(da, piuGiorni(da, 7));
+    const quadro = new Map((await quadroOre(da)).righe.map((x) => [String(x.u._id), x.c]));
     const ore = {};
     finanzieri.forEach((u) => {
       ore[u._id] = Math.round(((mins[u._id] || 0) / 60) * 2) / 2;
     });
-    res.render('gestione-nuova', { title: 'Nuova gestione', finanzieri, ore, settimana: isoDay(da) });
+    res.render('gestione-nuova', { title: 'Nuova gestione', finanzieri, ore, consigli: quadro, settimana: isoDay(da) });
   })
 );
 
@@ -739,7 +748,8 @@ app.get(
       Categoria.find().sort({ nome: 1 }),
       Grado.find().sort({ ordine: -1 }),
     ]);
-    res.render('provvedimenti', { title: 'Provvedimenti', lista, finanzieri, categorie, gradi, botAttivo: bot.attivo() });
+    const bozza = await bozzaConsiglio(req.query, categorie);
+    res.render('provvedimenti', { title: 'Provvedimenti', lista, finanzieri, categorie, gradi, bozza, botAttivo: bot.attivo() });
   })
 );
 
@@ -754,6 +764,11 @@ app.post(
     if (!cat || !u || !(motivo || '').trim()) {
       flash(req, 'Seleziona finanziere, categoria e indica il motivo.', 'err');
       return res.redirect('/provvedimenti');
+    }
+    const settimanaOre = giornoValido(req.body.settimanaOre) ? req.body.settimanaOre : '';
+    if (settimanaOre && (await Provvedimento.exists({ utente: u._id, settimanaOre, revocatoDa: null }))) {
+      flash(req, `Per questa settimana ${nomeU(u)} ha già un provvedimento legato alle ore.`, 'err');
+      return res.redirect('/ore?settimana=' + settimanaOre);
     }
     let extra = '';
     if (cat.tipo === 'promozione' || cat.tipo === 'degradazione') {
@@ -777,6 +792,11 @@ app.post(
       const aperto = await Turno.findOne({ utente: u._id, fine: null });
       if (aperto) await chiudiTurno(aperto, u, req.user._id);
       u.attivo = false;
+      // credenziali annullate: password casuale che nessuno conosce e sessioni aperte chiuse
+      u.passwordHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
+      u.mustChangePassword = true;
+      u.versioneSessione = (u.versioneSessione || 0) + 1;
+      u.credenzialiRevocate = true;
       await u.save();
       extra = ' [account disattivato]';
     }
@@ -785,6 +805,7 @@ app.post(
     const conta = contaAvvertimento({ tipo: cat.tipo, categoria: cat.nome });
     const p = await Provvedimento.create({
       ...cambio,
+      settimanaOre,
       finoA: String(req.body.finoA || '').trim().slice(0, 120),
       livello: conta ? (await contaAvvertimenti(u._id)) + 1 : 0,
       utente: u._id,
@@ -797,7 +818,11 @@ app.post(
     });
     await log(req, 'provvedimento_applicato', `${cat.nome} a ${nomeU(u)}: ${motivo.trim().slice(0, 200)}${extra}`, u._id);
     const sy = await syncRuoli(u);
-    let esito = 'Provvedimento registrato.' + esitoSync(sy);
+    let esito = 'Provvedimento registrato.' + (cat.tipo === 'licenziamento' && sy.ok ? ' Tolti tutti i ruoli GdF su Discord.' : esitoSync(sy));
+    if (cat.tipo === 'licenziamento') {
+      esito += ' Credenziali annullate.';
+      if (sy.skipped) esito += u.discordId ? ' Il bot non è collegato: togli i ruoli Discord a mano.' : " Manca l'ID Discord: togli i ruoli a mano.";
+    }
     if (importati) esito += ` Aggiunti allo storico ${importati} provvedimenti che aveva già su Discord.`;
     let inviato = true;
     if (bot.attivo()) {
@@ -807,7 +832,7 @@ app.post(
       else esito += inv.ping ? ' Scheda inviata su Discord.' : ' Scheda inviata su Discord senza ping: a questa persona manca l\'ID Discord.';
     }
     flash(req, esito, sy.ok === false || !inviato ? 'err' : 'ok');
-    res.redirect('/provvedimenti');
+    res.redirect(settimanaOre ? '/ore?settimana=' + settimanaOre : '/provvedimenti');
   })
 );
 
@@ -1022,7 +1047,7 @@ app.get(
   ah(async (req, res) => {
     const aperti = await Turno.find({ fine: null }).populate({ path: 'utente', populate: { path: 'grado' } }).sort({ inizio: 1 });
     const da = lunedi();
-    const mins = await minutiRange(da, new Date(da.getTime() + 7 * 864e5));
+    const mins = await minutiRange(da, piuGiorni(da, 7));
     const tutti = await User.find({ ruolo: 'finanziere', attivo: true }).populate('grado');
     const classifica = tutti.map((u) => ({ u, min: mins[u._id] || 0 })).sort((a, b) => b.min - a.min);
     res.render('turni', { title: 'Turni', aperti, classifica, da, discordOn: discordOn() });
@@ -1040,6 +1065,302 @@ app.post(
     }
     flash(req, 'Turno chiuso.');
     res.redirect('/turni');
+  })
+);
+
+// ---------- portale ore ----------
+app.locals.oreTesto = oreTesto;
+app.locals.oraCampo = (d) => `${isoDay(new Date(d))}T${String(new Date(d).getHours()).padStart(2, '0')}:${String(new Date(d).getMinutes()).padStart(2, '0')}`;
+
+const giornoValido = (x) => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && !Number.isNaN(new Date(x + 'T12:00:00').getTime());
+const settimanaDa = (x) => {
+  const oggi = lunedi();
+  const da = giornoValido(x) ? lunedi(new Date(x + 'T12:00:00')) : oggi;
+  return da > oggi ? oggi : da;
+};
+const datiSettimana = (da) => ({
+  da,
+  ultimo: piuGiorni(da, 6),
+  settimana: isoDay(da),
+  prima: isoDay(piuGiorni(da, -7)),
+  dopo: isoDay(piuGiorni(da, 7)),
+  inCorso: isoDay(da) === isoDay(lunedi()),
+});
+async function soglieOre() {
+  return { minime: Number(await getSetting('oreMinime')) || 5, promo: Number(await getSetting('orePromozione')) || 10 };
+}
+
+// grado subito sopra; il passaggio a ufficiale non si propone mai da solo
+function gradoDopo(gradi, g) {
+  if (!g) return null;
+  const n = gradi.find((x) => x.ordine > g.ordine);
+  const uff = (x) => /^ufficiali/i.test(x.categoria);
+  return n && (uff(g) || !uff(n)) ? n : null;
+}
+
+async function quadroOre(da) {
+  const a = piuGiorni(da, 7);
+  const settimana = isoDay(da);
+  const [soglie, utenti, turni, provv, gradi, gestioni, archivio] = await Promise.all([
+    soglieOre(),
+    User.find({ attivo: true, ruolo: { $ne: 'prefettura' } }).populate('grado'),
+    Turno.find({ inizio: { $gte: da, $lt: a } }),
+    Provvedimento.find(),
+    Grado.find().sort({ ordine: 1 }),
+    Gestione.find({ settimana: { $gte: piuGiorni(da, -1), $lt: a } }).sort({ createdAt: 1 }),
+    Azzeramento.find({ ripristinato: false }),
+  ]);
+  const perUtente = (lista) => {
+    const m = new Map();
+    for (const x of lista) m.set(String(x.utente), [...(m.get(String(x.utente)) || []), x]);
+    return m;
+  };
+  const suoiTurni = perUtente(turni), suoiProvv = perUtente(provv);
+  const voci = new Map();
+  for (const g of gestioni) if (isoDay(lunedi(g.settimana)) === settimana) for (const v of g.voci) voci.set(String(v.utente), v);
+  const azzerati = new Set();
+  for (const z of archivio) for (const t of z.turni) if (new Date(t.inizio) >= da && new Date(t.inizio) < a) azzerati.add(String(t.utente));
+  const ora = new Date();
+  const righe = [];
+  for (const u of utenti) {
+    const id = String(u._id);
+    const t = suoiTurni.get(id) || [], p = suoiProvv.get(id) || [], voce = voci.get(id) || null;
+    if (!t.length && !voce && (u.ruolo === 'ufficiale' || u.createdAt >= a)) continue;
+    const min = t.reduce((n, x) => n + (x.fine ? x.durataMin : Math.round((ora - x.inizio) / 60000)), 0);
+    const validi = p.filter((x) => x.attivo && (!x.dataScadenza || x.dataScadenza > ora));
+    const succ = gradoDopo(gradi, u.grado);
+    const applicato = p.find((x) => x.settimanaOre === settimana && !x.revocatoDa);
+    righe.push({
+      u, min, voce,
+      turni: t.length,
+      aperto: t.some((x) => !x.fine),
+      applicato: applicato ? applicato.categoria : '',
+      gradoSuccessivo: succ,
+      c: u.ruolo !== 'finanziere' ? null : consiglia({
+        min, ...soglie,
+        inCorso: settimana === isoDay(lunedi()),
+        // sospensione che copre almeno una parte della settimana
+        sospeso: p.some((x) => x.tipo === 'sospensione' && x.createdAt < a && (validi.includes(x) || (x.attivo ? x.dataScadenza : x.updatedAt) > da)),
+        giustificato: voce?.esito === 'Assente giustificato',
+        nuovo: u.createdAt >= da,
+        azzerate: azzerati.has(id),
+        oreGestione: voce ? voce.ore : 0,
+        avvertimenti: validi.filter(contaAvvertimento).length,
+        promosso: p.some((x) => x.tipo === 'promozione' && ora - x.createdAt < 14 * 864e5),
+        gradoSuccessivo: succ ? succ.nome : '',
+      }),
+    });
+  }
+  righe.sort((x, y) => y.min - x.min || (y.u.grado?.ordine || 0) - (x.u.grado?.ordine || 0));
+  return { righe, soglie, nSettimana: turni.length };
+}
+
+// modulo dei provvedimenti già compilato quando si arriva da "Applica"
+async function bozzaConsiglio(q, categorie) {
+  const nomi = { avvertimento: 'Avvertimento', sospensione: 'Sospensione', promozione: 'Promozione', merito: 'Nota di Merito' };
+  if (!Object.hasOwn(nomi, String(q.consiglio)) || !mongoose.isValidObjectId(q.utente) || !giornoValido(q.settimana)) return null;
+  const da = settimanaDa(q.settimana);
+  const { righe, soglie } = await quadroOre(da);
+  const r = righe.find((x) => String(x.u._id) === String(q.utente));
+  const cat = categorie.find((c) => c.nome === nomi[q.consiglio]) || categorie.find((c) => c.tipo === q.consiglio);
+  if (!r || !cat) return null;
+  const sett = `nella settimana dal ${app.locals.d(da)}`;
+  return {
+    utente: String(r.u._id),
+    nome: nomeU(r.u),
+    categoria: String(cat._id),
+    grado: q.consiglio === 'promozione' && r.gradoSuccessivo ? String(r.gradoSuccessivo._id) : '',
+    settimana: isoDay(da),
+    motivo: ['promozione', 'merito'].includes(q.consiglio)
+      ? `${oreTesto(r.min)} di servizio ${sett}, ben oltre il minimo di ${oreTesto(soglie.minime * 60)}.`
+      : `${oreTesto(r.min)} di servizio ${sett}, sotto il minimo di ${oreTesto(soglie.minime * 60)}.`,
+  };
+}
+
+app.get(
+  '/ore',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    const da = settimanaDa(req.query.settimana);
+    const q = await quadroOre(da);
+    const archivio = await Azzeramento.find().sort({ createdAt: -1 }).limit(5).populate('autore', 'nome cognome username');
+    res.render('ore', {
+      title: 'Portale ore',
+      ...datiSettimana(da),
+      ...q,
+      totale: q.righe.reduce((n, x) => n + x.min, 0),
+      nTutti: await Turno.countDocuments({}),
+      archivio,
+    });
+  })
+);
+
+app.get(
+  '/ore/:utente',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    const u = mongoose.isValidObjectId(req.params.utente) ? await User.findById(req.params.utente).populate('grado') : null;
+    if (!u || u.ruolo === 'prefettura') return res.redirect('/ore');
+    const da = settimanaDa(req.query.settimana);
+    const turni = await Turno.find({ utente: u._id, inizio: { $gte: da, $lt: piuGiorni(da, 7) } }).sort({ inizio: 1 });
+    const min = (await minutiRange(da, piuGiorni(da, 7), u._id))[u._id] || 0;
+    res.render('ore-persona', { title: `Turni di ${nomeU(u)}`, u, turni, min, soglie: await soglieOre(), ...datiSettimana(da) });
+  })
+);
+
+app.post(
+  '/ore/soglie',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    const minime = Number(req.body.minime), promo = Number(req.body.promo);
+    if (!(minime >= 0.5) || !(promo > minime) || promo > 168) flash(req, 'Le ore per il premio devono essere più di quelle minime (al massimo 168).', 'err');
+    else {
+      await setSetting('oreMinime', String(minime));
+      await setSetting('orePromozione', String(promo));
+      await log(req, 'soglie_ore', `Soglie settimanali: minimo ${oreTesto(minime * 60)}, premio da ${oreTesto(promo * 60)}`);
+      flash(req, 'Soglie salvate.');
+    }
+    res.redirect('/ore?settimana=' + isoDay(settimanaDa(req.body.settimana)));
+  })
+);
+
+app.post(
+  '/ore/azzera',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    const da = settimanaDa(req.body.settimana);
+    const torna = '/ore?settimana=' + isoDay(da);
+    if (String(req.body.conferma || '').trim().toUpperCase() !== 'AZZERA' || !['settimana', 'tutto'].includes(req.body.ambito)) {
+      flash(req, 'Per azzerare i turni scrivi AZZERA nel campo di conferma.', 'err');
+      return res.redirect(torna);
+    }
+    const tutto = req.body.ambito === 'tutto';
+    const turni = await Turno.find(tutto ? {} : { inizio: { $gte: da, $lt: piuGiorni(da, 7) } });
+    if (!turni.length) {
+      flash(req, 'Non ci sono turni da azzerare.', 'err');
+      return res.redirect(torna);
+    }
+    const ora = new Date();
+    const descrizione = tutto ? 'Tutto lo storico' : `Settimana dal ${app.locals.d(da)}`;
+    // prima l'archivio, poi la cancellazione: se qualcosa si interrompe non si perde nulla
+    await Azzeramento.create({
+      autore: req.user._id,
+      descrizione,
+      turni: turni.map((t) => ({
+        ...(t.fine ? { _id: t._id } : {}),
+        utente: t.utente,
+        inizio: t.inizio,
+        fine: t.fine || ora,
+        durataMin: t.fine ? t.durataMin : Math.max(0, Math.round((ora - t.inizio) / 60000)),
+        chiusoDa: t.chiusoDa || null,
+        corretto: !!t.corretto,
+      })),
+    });
+    await Turno.deleteMany({ _id: { $in: turni.filter((t) => t.fine).map((t) => t._id) } });
+    for (const t of turni.filter((x) => !x.fine)) {
+      t.inizio = ora;
+      await t.save();
+    }
+    await log(req, 'turni_azzerati', `${descrizione}: azzerati ${turni.length} turni`);
+    flash(req, `Azzerati ${turni.length} turni. Se è stato un errore puoi ripristinarli qui sotto.`);
+    res.redirect(torna);
+  })
+);
+
+app.post(
+  '/ore/azzeramenti/:id/ripristina',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    // la ricerca con "ripristinato: false" evita di rimettere gli stessi turni due volte
+    const z = mongoose.isValidObjectId(req.params.id) ? await Azzeramento.findOneAndUpdate({ _id: req.params.id, ripristinato: false }, { ripristinato: true }) : null;
+    if (!z) return res.redirect('/ore');
+    const utenti = new Set((await User.find()).map((u) => String(u._id)));
+    const presenti = await Turno.find();
+    const rimessi = z.turni.filter((t) => utenti.has(String(t.utente)) && !presenti.some((x) => String(x._id) === String(t._id) || siAccavalla(x, t.utente, new Date(t.inizio), new Date(t.fine))));
+    await Turno.insertMany(rimessi);
+    const saltati = z.turni.length - rimessi.length;
+    await log(req, 'turni_ripristinati', `${z.descrizione}: ripristinati ${rimessi.length} turni`);
+    flash(req, `Ripristinati ${rimessi.length} turni.${saltati ? ` ${saltati} saltati perché si accavallano con turni nuovi o l'account non esiste più.` : ''}`);
+    res.redirect('/ore');
+  })
+);
+
+const siAccavalla = (x, utente, inizio, fine) => String(x.utente) === String(utente) && x.inizio < fine && (x.fine || new Date()) > inizio;
+const leggiOra = (x) => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(x || '') ? new Date(x) : null);
+
+// restituisce un messaggio di errore, o '' se gli orari vanno bene
+async function erroreTurno(utente, inizio, fine, escluso = '') {
+  const ora = Date.now() + 60000;
+  if (!inizio || Number.isNaN(inizio.getTime()) || (fine && Number.isNaN(fine.getTime()))) return 'Indica data e ora valide.';
+  if (inizio > ora || (fine && fine > ora)) return 'Un turno non può essere nel futuro.';
+  const f = fine || new Date();
+  if (fine && fine <= inizio) return 'La fine deve venire dopo l\'inizio.';
+  if (f - inizio > 24 * 36e5) return 'Un turno può durare al massimo 24 ore.';
+  const altro = (await Turno.find({ utente })).find((x) => String(x._id) !== String(escluso) && siAccavalla(x, utente, inizio, f));
+  return altro ? `Si accavalla con il turno iniziato il ${app.locals.dt(altro.inizio)}.` : '';
+}
+const paginaTurni = (utente, inizio) => `/ore/${utente}?settimana=${isoDay(settimanaDa(isoDay(inizio)))}`;
+const testoTurno = (t) => `${app.locals.dt(t.inizio)} – ${t.fine ? app.locals.dt(t.fine) : 'in servizio'}`;
+
+app.post(
+  '/ore/:utente/turni',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    const u = mongoose.isValidObjectId(req.params.utente) ? await User.findById(req.params.utente) : null;
+    if (!u || u.ruolo === 'prefettura') return res.redirect('/ore');
+    const inizio = leggiOra(req.body.inizio), fine = leggiOra(req.body.fine);
+    const errore = fine ? await erroreTurno(u._id, inizio, fine) : 'Indica data e ora valide.';
+    if (errore) {
+      flash(req, errore, 'err');
+      return res.redirect('/ore/' + u._id);
+    }
+    const t = await Turno.create({ utente: u._id, inizio, fine, durataMin: Math.round((fine - inizio) / 60000), chiusoDa: req.user._id, corretto: true });
+    await log(req, 'turno_aggiunto', `Aggiunto a ${nomeU(u)} il turno ${testoTurno(t)}`, u._id);
+    flash(req, `Turno aggiunto: ${app.locals.fmtMin(t.durataMin)}.`);
+    res.redirect(paginaTurni(u._id, inizio));
+  })
+);
+
+app.post(
+  '/ore/turni/:id',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    const t = mongoose.isValidObjectId(req.params.id) ? await Turno.findById(req.params.id) : null;
+    const u = t && (await User.findById(t.utente));
+    if (!u) return res.redirect('/ore');
+    const inizio = leggiOra(req.body.inizio), fine = leggiOra(req.body.fine);
+    const manca = !fine && (t.fine || req.body.fine);
+    const errore = manca ? 'Indica data e ora valide.' : await erroreTurno(u._id, inizio, fine, t._id);
+    if (errore) {
+      flash(req, errore, 'err');
+      return res.redirect(paginaTurni(u._id, t.inizio));
+    }
+    const prima = testoTurno(t), eraAperto = !t.fine;
+    t.inizio = inizio;
+    t.fine = fine;
+    t.durataMin = fine ? Math.round((fine - inizio) / 60000) : 0;
+    t.corretto = true;
+    if (fine && eraAperto) t.chiusoDa = req.user._id;
+    await t.save();
+    if (fine && eraAperto) await discordRole(u, false);
+    await log(req, 'turno_modificato', `Turno di ${nomeU(u)}: ${prima} → ${testoTurno(t)}`, u._id);
+    flash(req, 'Turno modificato.');
+    res.redirect(paginaTurni(u._id, inizio));
+  })
+);
+
+app.post(
+  '/ore/turni/:id/elimina',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    const t = mongoose.isValidObjectId(req.params.id) ? await Turno.findById(req.params.id) : null;
+    if (!t) return res.redirect('/ore');
+    const u = await User.findById(t.utente);
+    await Turno.deleteOne({ _id: t._id });
+    if (u && !t.fine) await discordRole(u, false);
+    await log(req, 'turno_eliminato', `Tolto a ${nomeU(u)} il turno ${testoTurno(t)}`, t.utente);
+    flash(req, 'Turno tolto.');
+    res.redirect(paginaTurni(t.utente, t.inizio));
   })
 );
 
@@ -1216,6 +1537,13 @@ app.post(
       return res.redirect('/utenti');
     }
     u.attivo = !u.attivo;
+    let pwd = '';
+    if (u.attivo && u.credenzialiRevocate) {
+      pwd = tempPassword();
+      u.passwordHash = await bcrypt.hash(pwd, 10);
+      u.mustChangePassword = true;
+      u.credenzialiRevocate = false;
+    }
     await u.save();
     await log(req, u.attivo ? 'utente_riattivato' : 'utente_disattivato', u.username, u._id);
     if (!u.attivo) {
@@ -1223,7 +1551,7 @@ app.post(
       if (aperto) await chiudiTurno(aperto, u, req.user._id);
     }
     const sy = await syncRuoli(u);
-    flash(req, (u.attivo ? 'Utente riattivato.' : 'Utente disattivato.') + esitoSync(sy), sy.ok === false ? 'err' : 'ok');
+    flash(req, (u.attivo ? 'Utente riattivato.' : 'Utente disattivato.') + (pwd ? ` Nuova password temporanea per ${u.username}: ${pwd}.` : '') + esitoSync(sy), sy.ok === false ? 'err' : 'ok');
     res.redirect('/utenti');
   })
 );

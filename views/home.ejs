@@ -1,7 +1,7 @@
 <%- include('partials/header') %>
 <%
   const ruoloNome = me.ruolo === 'finanziere' ? 'Finanziere' : (me.ruolo === 'ufficiale' ? 'Ufficiale' : 'Prefettura');
-  const target = 1200; // obiettivo ore settimanali di riferimento: 20h
+  const target = (typeof oreMinime === 'undefined' ? 5 : oreMinime) * 60; // minimo settimanale del portale ore
   const pct = Math.min(100, Math.round((minSettimana / target) * 100));
 %>
 <%
@@ -42,7 +42,7 @@
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <button class="btn-big <%= turno ? 'btn-stop' : '' %>"><%= turno ? 'Termina turno' : 'Inizia turno' %></button>
     </form>
-    <div class="ore"><strong><%= fmtMin(minSettimana) %></strong> di servizio questa settimana<div class="bar"><i style="width:<%= pct %>%"></i></div></div>
+    <div class="ore"><strong><%= fmtMin(minSettimana) %></strong> di servizio questa settimana, minimo <%= oreTesto(target) %><div class="bar"><i style="width:<%= pct %>%"></i></div></div>
     <% if (discordOn && !me.discordId) { %><small>ID Discord non collegato: chiedi a un ufficiale per ricevere il ruolo in automatico.</small><% } %>
   </div>
   <% } %>
