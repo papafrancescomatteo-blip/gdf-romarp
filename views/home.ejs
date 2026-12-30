@@ -93,7 +93,7 @@
   <%- tile('/gestioni/nuova', 'plus', 'Nuova gestione settimanale', 'Ore già calcolate dai turni') %>
   <%- tile('/provvedimenti', 'alert', 'Applica un provvedimento', 'Avvertimenti, sospensioni, promozioni') %>
   <%- tile('/direttive', 'doc', 'Direttive operative', 'Aggiorna i link ai documenti') %>
-  <%- tile('/linee-guida', 'book', 'Linee guida', 'Regolamento del corpo') %>
+  <%- tile('/normativa', 'book', 'Normativa', 'Regolamento FdO e codici') %>
   <%- tile('/matricole', 'id', 'Foglio matricole', 'Matricole e gradi') %>
   <%- tile('/turni', 'clock', 'Turni in corso', inServizio + ' in servizio ora') %>
 </div>
@@ -123,9 +123,10 @@
   <div class="stat"><b><%= nFinanzieri %></b><span>Finanzieri in organico</span></div>
 </div>
 <div class="tiles">
-  <%- tile('/linee-guida', 'book', 'Linee guida', 'Regolamento del corpo') %>
+  <%- tile('/normativa', 'book', 'Normativa', 'Regolamento FdO e codici') %>
   <%- tile('/direttive', 'doc', 'Direttive operative', 'Disposizioni in vigore') %>
   <%- tile('/gestioni', 'week', 'Gestioni settimanali', 'Le ultime 3 settimane') %>
+  <%- tile('/provvedimenti', 'alert', 'Provvedimenti', 'Promozioni, sospensioni, avvertimenti') %>
   <%- tile('/matricole', 'id', 'Foglio matricole', 'Organico e gradi') %>
 </div>
 <div class="card"><h2>Ultime gestioni</h2>

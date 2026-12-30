@@ -30,11 +30,11 @@
     { t: '', v: [['/', 'Home', 'home']] },
     { t: 'Documenti', v: [['/direttive', 'Direttive operative', 'doc']] },
   ];
-  if (!fin) gruppi[1].v.push(['/linee-guida', 'Linee guida', 'book']);
+  if (!fin) gruppi[1].v.push(['/normativa', 'Normativa', 'book']);
   if (fin && typeof supervisioneUrl !== 'undefined' && supervisioneUrl) gruppi[1].v.push([supervisioneUrl, 'Supervisione allievi', 'form', true]);
   const pers = [];
   if (!fin) pers.push(['/matricole', 'Foglio matricole', 'id'], ['/gestioni', 'Gestioni settimanali', 'week']);
-  if (!pre) pers.push(['/provvedimenti', fin ? 'I miei provvedimenti' : 'Provvedimenti', 'alert']);
+  pers.push(['/provvedimenti', fin ? 'I miei provvedimenti' : 'Provvedimenti', 'alert']);
   if (pers.length) gruppi.push({ t: fin ? 'Il mio profilo' : 'Personale', v: pers });
   if (uff) {
     gruppi.push({ t: 'Servizio', v: [['/turni', 'Turni in corso', 'clock']] });

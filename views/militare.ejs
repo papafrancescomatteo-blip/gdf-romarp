@@ -10,6 +10,7 @@
   <div class="azione">
     <div class="stato <%= inServizio ? 'on' : 'off' %>"><span class="dot"></span><%= inServizio ? 'In servizio' : 'Fuori servizio' %></div>
     <small><%= m.attivo ? 'Account attivo' : 'Account disattivato' %>, ruolo: <%= m.ruolo %>.<%= m.discordId ? ' Discord collegato.' : ' Discord non collegato.' %></small>
+    <% if (m.discordId) { %><form method="post" action="/utenti/<%= m._id %>/sync"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="torna" value="militare"><button class="sec" style="color:#fff;border-color:rgba(255,255,255,.5);width:100%">Sincronizza ruoli Discord</button></form><% } %>
     <a class="btn sec" style="color:#fff;border-color:rgba(255,255,255,.5)" href="/matricole">Torna al foglio matricole</a>
   </div>
 </div>

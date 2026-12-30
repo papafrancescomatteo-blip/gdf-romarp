@@ -157,6 +157,72 @@ async function discordRole(user, add) {
     return { ok: false };
   }
 }
+
+// ---------- sincronizzazione automatica dei ruoli Discord ----------
+// Serve solo DISCORD_BOT_TOKEN + DISCORD_GUILD_ID. I ruoli si configurano da Impostazioni (base, avvertimento,
+// sospensione, restrizione) e da Gradi (un ruolo per grado). Il ruolo "In servizio" resta gestito dai turni.
+const discordBase = () => !!(process.env.DISCORD_BOT_TOKEN && process.env.DISCORD_GUILD_ID);
+const isRoleId = (x) => /^\d{17,20}$/.test(x || '');
+const RUOLI_KEYS = { roleBase: 'Ruolo base', roleAvvertimento: 'Avvertimento', roleSospensione: 'Sospensione', roleRestrizione: 'Restrizione' };
+const TIPO_KEY = { avvertimento: 'roleAvvertimento', sospensione: 'roleSospensione', restrizione: 'roleRestrizione' };
+async function ruoliCfg() {
+  const out = {};
+  for (const k of Object.keys(RUOLI_KEYS)) out[k] = await getSetting(k);
+  return out;
+}
+async function discordFetch(method, url, body) {
+  const r = await fetch(`https://discord.com/api/v10/guilds/${process.env.DISCORD_GUILD_ID}/${url}`, {
+    method,
+    headers: {
+      Authorization: `Bot ${process.env.DISCORD_BOT_TOKEN}`,
+      'X-Audit-Log-Reason': 'Sincronizzazione portale GdF Roma RP',
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return r;
+}
+// Calcola i ruoli che l'utente deve avere e li applica in un'unica chiamata, lasciando intatti tutti gli altri ruoli.
+async function syncRuoli(userOrId) {
+  if (!discordBase()) return { skipped: true };
+  const u = userOrId && userOrId._id ? await User.findById(userOrId._id) : await User.findById(userOrId);
+  if (!u || !u.discordId || u.ruolo === 'prefettura') return { skipped: true };
+  try {
+    const cfg = await ruoliCfg();
+    const gradi = await Grado.find();
+    const gestiti = new Set([...gradi.map((g) => g.discordRoleId), ...Object.values(cfg)].filter(isRoleId));
+    const voluti = new Set();
+    if (u.attivo) {
+      if (isRoleId(cfg.roleBase)) voluti.add(cfg.roleBase);
+      const g = u.grado ? gradi.find((x) => String(x._id) === String(u.grado._id || u.grado)) : null;
+      if (g && isRoleId(g.discordRoleId)) voluti.add(g.discordRoleId);
+      const att = await Provvedimento.find({ utente: u._id, attivo: true });
+      for (const p of att) {
+        if (p.dataScadenza && p.dataScadenza < new Date()) continue;
+        const k = TIPO_KEY[p.tipo];
+        if (k && isRoleId(cfg[k])) voluti.add(cfg[k]);
+      }
+    }
+    const rm = await discordFetch('GET', `members/${u.discordId}`);
+    if (!rm.ok) return { ok: false, motivo: rm.status === 404 ? 'utente non presente nel server Discord' : `Discord ha risposto ${rm.status}` };
+    const attuali = (await rm.json()).roles || [];
+    const nuovi = [...attuali.filter((r) => !gestiti.has(r)), ...voluti];
+    const uguali = nuovi.length === attuali.length && nuovi.every((r) => attuali.includes(r));
+    if (uguali) return { ok: true, invariato: true };
+    const rp = await discordFetch('PATCH', `members/${u.discordId}`, { roles: [...new Set(nuovi)] });
+    if (!rp.ok) return { ok: false, motivo: rp.status === 403 ? 'il bot non ha il permesso (il suo ruolo deve stare sopra a quelli da assegnare)' : `Discord ha risposto ${rp.status}` };
+    return { ok: true };
+  } catch (e) {
+    console.error('Discord sync:', e.message);
+    return { ok: false, motivo: 'errore di rete' };
+  }
+}
+// testo da aggiungere ai messaggi per l'utente
+const esitoSync = (r) => {
+  if (!r || r.skipped) return '';
+  return r.ok ? ' Ruoli Discord aggiornati.' : ` Ruoli Discord NON aggiornati (${r.motivo}).`;
+};
+
 async function chiudiTurno(t, user, chiusoDa = null) {
   t.fine = new Date();
   t.durataMin = Math.max(0, Math.round((t.fine - t.inizio) / 60000));
@@ -343,29 +409,49 @@ app.get(
   })
 );
 
-// ---------- direttive e linee guida (due sezioni separate) ----------
+// ---------- direttive e normativa (sezioni separate) ----------
 const SEZIONI = {
   direttive: {
     path: '/direttive',
     titolo: 'Direttive operative',
-    sub: 'Le disposizioni operative in vigore per il servizio. Ogni documento si apre su Google Docs.',
+    sub: 'Le disposizioni operative in vigore per il servizio.',
     vuoto: 'Nessuna direttiva pubblicata.',
   },
   linee_guida: {
-    path: '/linee-guida',
-    titolo: 'Linee guida',
-    sub: 'Regolamento e linee guida del corpo, in sola consultazione. Ogni documento si apre su Google Docs.',
-    vuoto: 'Nessuna linea guida pubblicata.',
+    path: '/normativa',
+    titolo: 'Regolamento FdO',
+    sub: 'Regolamento delle Forze dell\'Ordine e delle aziende collegate.',
+    vuoto: 'Nessun documento del regolamento pubblicato.',
+  },
+  legale: {
+    path: '/normativa',
+    titolo: 'Codici e normativa legale',
+    sub: 'Codice penale e altri testi di riferimento legale.',
+    vuoto: 'Nessun testo legale pubblicato.',
   },
 };
-const paginaDocumenti = (sezione) =>
+const paginaDocumenti = (sezioni, pagina) =>
   ah(async (req, res) => {
-    const cfg = SEZIONI[sezione];
-    const links = await Link.find({ sezione }).sort({ ordine: 1, titolo: 1 });
-    res.render('documenti', { title: cfg.titolo, sezione, cfg, links });
+    const gruppi = [];
+    for (const sezione of sezioni) {
+      gruppi.push({ sezione, cfg: SEZIONI[sezione], links: await Link.find({ sezione }).sort({ ordine: 1, titolo: 1 }) });
+    }
+    res.render('documenti', { title: pagina.titolo, pagina, gruppi });
   });
-app.get('/direttive', need(), paginaDocumenti('direttive'));
-app.get('/linee-guida', need('ufficiale', 'prefettura'), paginaDocumenti('linee_guida'));
+app.get(
+  '/direttive',
+  need(),
+  paginaDocumenti(['direttive'], { titolo: 'Direttive operative', sub: 'Le disposizioni operative in vigore per il servizio. Ogni documento si apre su Google Docs.' })
+);
+app.get(
+  '/normativa',
+  need('ufficiale', 'prefettura'),
+  paginaDocumenti(['linee_guida', 'legale'], {
+    titolo: 'Normativa',
+    sub: 'Regolamento FdO e testi legali di riferimento, in sola consultazione. Ogni documento si apre su Google Docs.',
+  })
+);
+app.get('/linee-guida', (req, res) => res.redirect('/normativa'));
 
 app.post(
   '/direttive',
@@ -456,7 +542,8 @@ app.post(
     u.grado = nuovoGrado?._id || null;
     await u.save();
     if (cambi.length) await log(req, 'matricola_modificata', `${nomeU(u)}: ${cambi.join('; ')}`, u._id);
-    flash(req, 'Scheda aggiornata.');
+    const sy = await syncRuoli(u);
+    flash(req, 'Scheda aggiornata.' + esitoSync(sy), sy.ok === false ? 'err' : 'ok');
     res.redirect('/matricole');
   })
 );
@@ -569,8 +656,12 @@ app.post(
 // ---------- provvedimenti ----------
 app.get(
   '/provvedimenti',
-  need('finanziere', 'ufficiale'),
+  need('finanziere', 'ufficiale', 'prefettura'),
   ah(async (req, res) => {
+    if (req.user.ruolo === 'prefettura') {
+      const lista = await Provvedimento.find().sort({ createdAt: -1 }).limit(300).populate('utente emessoDa', 'nome cognome matricola');
+      return res.render('provvedimenti-prefettura', { title: 'Provvedimenti', lista });
+    }
     if (req.user.ruolo === 'finanziere') {
       const miei = await Provvedimento.find({ utente: req.user._id }).sort({ createdAt: -1 }).populate('emessoDa', 'nome cognome');
       return res.render('provvedimenti-miei', { title: 'I miei provvedimenti', miei });
@@ -629,7 +720,8 @@ app.post(
       dataScadenza: dataScadenza ? new Date(dataScadenza) : null,
     });
     await log(req, 'provvedimento_applicato', `${cat.nome} a ${nomeU(u)}: ${motivo.trim().slice(0, 200)}${extra}`, u._id);
-    flash(req, 'Provvedimento registrato.');
+    const sy = await syncRuoli(u);
+    flash(req, 'Provvedimento registrato.' + esitoSync(sy), sy.ok === false ? 'err' : 'ok');
     res.redirect('/provvedimenti');
   })
 );
@@ -645,7 +737,8 @@ app.post(
       await p.save();
       await log(req, 'provvedimento_revocato', `Revocato/chiuso: ${p.categoria} a ${nomeU(p.utente)}`, p.utente._id);
     }
-    flash(req, 'Provvedimento chiuso.');
+    const sy = p ? await syncRuoli(p.utente._id) : {};
+    flash(req, 'Provvedimento chiuso.' + esitoSync(sy), sy.ok === false ? 'err' : 'ok');
     res.redirect('/provvedimenti');
   })
 );
@@ -780,7 +873,8 @@ app.post(
       passwordHash: await bcrypt.hash(pwd, 10),
     });
     await log(req, 'utente_creato', `Creato ${u.username} (${ruolo})`, u._id);
-    flash(req, `Utente ${u.username} creato. Password temporanea (mostrata una sola volta): ${pwd}`);
+    const sy = await syncRuoli(u);
+    flash(req, `Utente ${u.username} creato. Password temporanea (mostrata una sola volta): ${pwd}.${esitoSync(sy)}`);
     res.redirect('/utenti');
   })
 );
@@ -799,8 +893,9 @@ app.post(
       u.ruolo = req.body.ruolo;
       await u.save();
       if (prima !== u.ruolo) await log(req, 'ruolo_modificato', `${u.username}: ${prima} → ${u.ruolo}`, u._id);
+      var sy = await syncRuoli(u);
     }
-    flash(req, 'Ruolo aggiornato.');
+    flash(req, 'Ruolo aggiornato.' + esitoSync(sy), sy && sy.ok === false ? 'err' : 'ok');
     res.redirect('/utenti');
   })
 );
@@ -832,7 +927,50 @@ app.post(
     }
     const u = await User.findByIdAndUpdate(req.params.id, { discordId: id });
     if (u) await log(req, 'discord_collegato', `${u.username}: ID Discord ${id || 'rimosso'}`, u._id);
-    flash(req, 'ID Discord aggiornato.');
+    const sy = u && id ? await syncRuoli(u._id) : {};
+    flash(req, 'ID Discord aggiornato.' + esitoSync(sy), sy.ok === false ? 'err' : 'ok');
+    res.redirect('/utenti');
+  })
+);
+
+app.post(
+  '/utenti/:id/sync',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    const u = await User.findById(req.params.id);
+    if (!u) return res.redirect('/utenti');
+    const sy = await syncRuoli(u);
+    if (sy.skipped) flash(req, 'Niente da sincronizzare: collega prima l\'ID Discord (e configura bot e server).', 'err');
+    else flash(req, `${nomeU(u)}:` + esitoSync(sy), sy.ok ? 'ok' : 'err');
+    res.redirect(req.body.torna === 'militare' ? '/militare/' + u._id : '/utenti');
+  })
+);
+
+app.post(
+  '/utenti/:id/elimina',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    const u = await User.findById(req.params.id);
+    if (!u) return res.redirect('/utenti');
+    if (String(u._id) === String(req.user._id)) {
+      flash(req, 'Non puoi eliminare il tuo account.', 'err');
+      return res.redirect('/utenti');
+    }
+    if (req.body.conferma !== u.username) {
+      flash(req, `Per eliminare ${u.username} scrivi il suo username nella conferma.`, 'err');
+      return res.redirect('/utenti');
+    }
+    const aperto = await Turno.findOne({ utente: u._id, fine: null });
+    if (aperto) await chiudiTurno(aperto, u, req.user._id);
+    u.attivo = false;
+    await u.save();
+    const sy = await syncRuoli(u); // toglie i ruoli gestiti su Discord prima di cancellare
+    await Turno.deleteMany({ utente: u._id });
+    await Provvedimento.deleteMany({ utente: u._id });
+    await Gestione.updateMany({}, { $pull: { voci: { utente: u._id } } });
+    await User.findByIdAndDelete(u._id);
+    await log(req, 'utente_eliminato', `Eliminato definitivamente ${nomeU(u)} (${u.username})`);
+    flash(req, `Account di ${nomeU(u)} eliminato definitivamente.` + esitoSync(sy), sy.ok === false ? 'err' : 'ok');
     res.redirect('/utenti');
   })
 );
@@ -850,7 +988,12 @@ app.post(
     u.attivo = !u.attivo;
     await u.save();
     await log(req, u.attivo ? 'utente_riattivato' : 'utente_disattivato', u.username, u._id);
-    flash(req, u.attivo ? 'Utente riattivato.' : 'Utente disattivato.');
+    if (!u.attivo) {
+      const aperto = await Turno.findOne({ utente: u._id, fine: null });
+      if (aperto) await chiudiTurno(aperto, u, req.user._id);
+    }
+    const sy = await syncRuoli(u);
+    flash(req, (u.attivo ? 'Utente riattivato.' : 'Utente disattivato.') + esitoSync(sy), sy.ok === false ? 'err' : 'ok');
     res.redirect('/utenti');
   })
 );
@@ -861,7 +1004,7 @@ app.get(
   need('ufficiale'),
   ah(async (req, res) => {
     const gradi = await Grado.find().sort({ ordine: -1 });
-    res.render('gradi', { title: 'Gradi', gradi });
+    res.render('gradi', { title: 'Gradi', gradi, discordSync: discordBase() });
   })
 );
 
@@ -901,7 +1044,12 @@ app.post(
   need('ufficiale'),
   ah(async (req, res) => {
     const { nome, ordine, immagine } = req.body;
-    await Grado.findByIdAndUpdate(req.params.id, { nome, ordine: Number(ordine) || 0, immagine: (immagine || '').trim() });
+    const rid = String(req.body.discordRoleId || '').trim();
+    if (rid && !isRoleId(rid)) {
+      flash(req, "L'ID del ruolo Discord è un numero di 17-20 cifre.", 'err');
+      return res.redirect('/gradi');
+    }
+    await Grado.findByIdAndUpdate(req.params.id, { nome, ordine: Number(ordine) || 0, immagine: (immagine || '').trim(), discordRoleId: rid });
     await log(req, 'grado_modificato', nome);
     flash(req, 'Grado aggiornato.');
     res.redirect('/gradi');
@@ -932,6 +1080,9 @@ app.get(
       title: 'Impostazioni',
       supervisioneUrl: await getSetting('supervisioneUrl'),
       categorie: await Categoria.find().sort({ nome: 1 }),
+      ruoli: await ruoliCfg(),
+      ruoliKeys: RUOLI_KEYS,
+      discordSync: discordBase(),
     });
   })
 );
@@ -948,6 +1099,47 @@ app.post(
     await setSetting('supervisioneUrl', url);
     await log(req, 'impostazioni_modificate', 'Aggiornato link supervisione allievi');
     flash(req, 'Impostazioni salvate.');
+    res.redirect('/impostazioni');
+  })
+);
+
+app.post(
+  '/impostazioni/ruoli',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    for (const k of Object.keys(RUOLI_KEYS)) {
+      const v = String(req.body[k] || '').trim();
+      if (v && !isRoleId(v)) {
+        flash(req, `ID ruolo non valido per «${RUOLI_KEYS[k]}»: deve essere un numero di 17-20 cifre.`, 'err');
+        return res.redirect('/impostazioni');
+      }
+    }
+    for (const k of Object.keys(RUOLI_KEYS)) await setSetting(k, String(req.body[k] || '').trim());
+    await log(req, 'impostazioni_modificate', 'Aggiornati i ruoli Discord');
+    flash(req, 'Ruoli Discord salvati.');
+    res.redirect('/impostazioni');
+  })
+);
+
+app.post(
+  '/impostazioni/discord/sync',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    if (!discordBase()) {
+      flash(req, 'Configura DISCORD_BOT_TOKEN e DISCORD_GUILD_ID su Render.', 'err');
+      return res.redirect('/impostazioni');
+    }
+    const utenti = await User.find({ discordId: { $ne: '' }, ruolo: { $ne: 'prefettura' } });
+    let ok = 0;
+    const falliti = [];
+    for (const u of utenti) {
+      const r = await syncRuoli(u);
+      if (r.ok) ok++;
+      else if (!r.skipped) falliti.push(`${nomeU(u)} (${r.motivo})`);
+    }
+    await log(req, 'discord_sync', `Sincronizzati i ruoli Discord: ${ok} ok, ${falliti.length} errori`);
+    if (falliti.length) flash(req, `Aggiornati ${ok} utenti. Errori: ${falliti.slice(0, 6).join('; ')}${falliti.length > 6 ? '…' : ''}`, 'err');
+    else flash(req, `Ruoli Discord aggiornati per ${ok} utenti.`);
     res.redirect('/impostazioni');
   })
 );
@@ -1039,12 +1231,29 @@ async function seed() {
   }
 }
 
+// ogni 10 minuti chiude i provvedimenti arrivati a scadenza e toglie i relativi ruoli Discord
+async function chiudiScaduti() {
+  try {
+    const scaduti = await Provvedimento.find({ attivo: true, dataScadenza: { $ne: null, $lt: new Date() } });
+    for (const p of scaduti) {
+      p.attivo = false;
+      await p.save();
+      await Log.create({ azione: 'provvedimento_scaduto', descrizione: `Scaduto: ${p.categoria}`, autore: p.emessoDa, bersaglio: p.utente });
+      await syncRuoli(p.utente);
+    }
+  } catch (e) {
+    console.error('Scadenze:', e.message);
+  }
+}
+
 mongoose
   .connect(MONGODB_URI)
   .then(seed)
   .then(() => {
     const port = process.env.PORT || 3000;
     app.listen(port, () => console.log(`Portale GdF Roma RP in ascolto sulla porta ${port}`));
+    setInterval(chiudiScaduti, 10 * 60 * 1000);
+    chiudiScaduti();
   })
   .catch((e) => {
     console.error('Errore di avvio:', e);

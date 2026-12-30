@@ -35,6 +35,13 @@ Al primo avvio viene creato un ufficiale (`ADMIN_USERNAME`/`ADMIN_PASSWORD`, opp
 Metti le immagini in `public/gradi/` (vanno committate su GitHub: il disco di Render non è persistente) e imposta il percorso dalla pagina **Gradi**.
 
 ## Struttura del menu
-- **Documenti**: Direttive operative (`/direttive`), Linee guida (`/linee-guida`, solo ufficiali e prefettura), Supervisione allievi (link al modulo, per i finanzieri).
+- **Documenti**: Direttive operative (`/direttive`), Normativa (`/normativa`, solo ufficiali e prefettura): «Regolamento FdO» e «Codici e normativa legale», Supervisione allievi (link al modulo, per i finanzieri).
 - **Personale**: Foglio matricole, Gestioni settimanali, Provvedimenti.
 - **Servizio** e **Amministrazione** (solo ufficiali): turni, utenti, gradi e spalline, registro, impostazioni.
+
+## Ruoli Discord automatici
+Servono `DISCORD_BOT_TOKEN` e `DISCORD_GUILD_ID` (il ruolo "In servizio" usa anche `DISCORD_ROLE_SERVIZIO`).
+- **Gradi**: per ogni grado si indica l'ID del ruolo Discord. Promozioni, degradazioni e cambi di grado dalle Matricole tolgono il ruolo vecchio e danno quello nuovo.
+- **Impostazioni → Ruoli Discord automatici**: ruolo base (finanzieri/ufficiali in organico), avvertimento, sospensione, restrizione. Il ruolo del provvedimento si dà all'applicazione e si toglie alla revoca o alla scadenza (controllo ogni 10 minuti). Un licenziamento o la disattivazione dell'utente tolgono tutti i ruoli gestiti.
+- Il portale cambia solo i ruoli che gestisce: gli altri ruoli dell'utente restano intatti. Il ruolo del bot deve stare sopra a quelli da assegnare.
+- Pulsanti "Sincronizza ruoli" nella pagina Utenti e nel fascicolo, e "Sincronizza ora tutti" in Impostazioni.

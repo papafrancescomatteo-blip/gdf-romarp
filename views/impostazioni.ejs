@@ -12,6 +12,29 @@
 </div>
 
 <div class="card">
+  <h2>Ruoli Discord automatici</h2>
+  <% if (!discordSync) { %><p class="flash err" style="margin:0 0 14px">Bot non collegato: su Render imposta <code>DISCORD_BOT_TOKEN</code> e <code>DISCORD_GUILD_ID</code>.</p><% } %>
+  <p class="sub">Il portale tiene allineati i ruoli del server: il ruolo del grado (si imposta in <a href="/gradi">Gradi</a>), il ruolo base dei finanzieri e quelli dei provvedimenti. Cambiano da soli a ogni promozione, degradazione, provvedimento, revoca o scadenza. Incolla qui gli ID dei ruoli (su Discord: Impostazioni server → Ruoli → tasto destro → Copia ID, con la modalità sviluppatore attiva). Lascia vuoto per non gestire quel ruolo.</p>
+  <form method="post" action="/impostazioni/ruoli">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="row">
+      <div><label>Ruolo base (finanzieri e ufficiali in organico)</label><input name="roleBase" value="<%= ruoli.roleBase %>" inputmode="numeric"></div>
+      <div><label>Avvertimento</label><input name="roleAvvertimento" value="<%= ruoli.roleAvvertimento %>" inputmode="numeric"></div>
+    </div>
+    <div class="row">
+      <div><label>Sospensione</label><input name="roleSospensione" value="<%= ruoli.roleSospensione %>" inputmode="numeric"></div>
+      <div><label>Restrizione</label><input name="roleRestrizione" value="<%= ruoli.roleRestrizione %>" inputmode="numeric"></div>
+    </div>
+    <button>Salva ruoli</button>
+  </form>
+  <form method="post" action="/impostazioni/discord/sync" onsubmit="return confirm('Allineare i ruoli Discord di tutti gli utenti con un ID collegato?')" style="margin-top:12px">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <button class="sec">Sincronizza ora tutti gli utenti</button>
+  </form>
+  <p class="muted" style="margin:10px 0 0"><small>Il ruolo del bot deve stare sopra a tutti i ruoli che gestisce. Il ruolo «In servizio» resta gestito dai turni.</small></p>
+</div>
+
+<div class="card">
   <h2>Categorie di provvedimento</h2>
   <% categorie.forEach(function(c){ %>
     <div class="link-item">

@@ -1,0 +1,46 @@
+<%- include('partials/header') %>
+<header class="pagehead">
+  <div>
+    <h1>Provvedimenti</h1>
+    <p class="sub">Promozioni, degradazioni, sospensioni, avvertimenti e altri provvedimenti, in sola consultazione.</p>
+  </div>
+</header>
+
+<div class="card scroll">
+  <% if (!lista.length) { %><p class="muted">Nessun provvedimento registrato.</p><% } else { %>
+  <div class="row" style="margin-bottom:12px">
+    <div style="max-width:260px"><label for="ft">Filtra per tipo</label>
+      <select id="ft">
+        <option value="">Tutti</option>
+        <option value="promozione">Promozioni</option>
+        <option value="degradazione">Degradazioni</option>
+        <option value="merito">Note di merito</option>
+        <option value="avvertimento">Avvertimenti</option>
+        <option value="sospensione">Sospensioni</option>
+        <option value="restrizione">Restrizioni</option>
+        <option value="licenziamento">Licenziamenti</option>
+        <option value="altro">Altro</option>
+      </select></div>
+  </div>
+  <table id="tp">
+    <thead><tr><th>Data</th><th>Militare</th><th>Categoria</th><th>Motivo</th><th>Emesso da</th><th>Stato</th></tr></thead>
+    <tbody>
+    <% lista.forEach(function(p){ %>
+      <tr data-tipo="<%= p.tipo %>">
+        <td class="nw"><%= d(p.createdAt) %></td>
+        <td><%= nomeCompleto(p.utente) %><%= p.utente && p.utente.matricola ? ' (' + p.utente.matricola + ')' : '' %></td>
+        <td><span class="tag <%= p.tipo %>"><%= p.categoria %></span><%= p.dataScadenza ? ' fino al ' + d(p.dataScadenza) : '' %></td>
+        <td><%= p.motivo %></td>
+        <td><%= nomeCompleto(p.emessoDa) %></td>
+        <td><%= p.attivo ? 'Attivo' : 'Chiuso' %></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <script>
+  (function(){var s=document.getElementById('ft');if(!s)return;
+  s.addEventListener('change',function(){document.querySelectorAll('#tp tbody tr').forEach(function(r){r.style.display=(!s.value||r.dataset.tipo===s.value)?'':'none'})});})();
+  </script>
+  <% } %>
+</div>
+<%- include('partials/footer') %>

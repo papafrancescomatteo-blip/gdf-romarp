@@ -43,6 +43,7 @@
           <input name="discordId" value="<%= u.discordId %>" placeholder="non collegato" inputmode="numeric" style="width:170px">
           <button class="sec">Salva</button>
         </form>
+        <% if (u.discordId) { %><form method="post" action="/utenti/<%= u._id %>/sync" class="inline"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="sec" title="Allinea i ruoli Discord di questo utente">Sincronizza ruoli</button></form><% } %>
       </td>
       <td><%= u.attivo ? 'Attivo' : 'Disattivato' %></td>
       <td>
@@ -52,6 +53,11 @@
         <form method="post" action="/utenti/<%= u._id %>/attivo" class="inline">
           <input type="hidden" name="_csrf" value="<%= csrf %>"><button class="sec"><%= u.attivo ? 'Disattiva' : 'Riattiva' %></button>
         </form>
+        <% if (String(u._id) !== String(me._id)) { %>
+        <form method="post" action="/utenti/<%= u._id %>/elimina" class="inline" onsubmit="var c=prompt('Eliminazione DEFINITIVA di <%= u.username %>: turni, provvedimenti e voci nelle gestioni vengono cancellati.\nPer confermare scrivi lo username: <%= u.username %>');if(c===null)return false;this.conferma.value=c;return true;">
+          <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="conferma" value=""><button class="danger">Elimina</button>
+        </form>
+        <% } %>
       </td>
     </tr>
   <% }) %>

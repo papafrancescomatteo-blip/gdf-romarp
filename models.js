@@ -36,6 +36,7 @@ const Grado = mongoose.model(
     ordine: { type: Number, default: 0 }, // più alto = grado più alto
     immagine: { type: String, default: '' }, // es. /gradi/finanziere.png
     categoria: { type: String, default: '' }, // es. Ufficiali Superiori
+    discordRoleId: { type: String, default: '' }, // ruolo Discord assegnato a chi ha questo grado
   })
 );
 
@@ -43,7 +44,7 @@ const Link = mongoose.model(
   'Link',
   new Schema(
     {
-      sezione: { type: String, enum: ['direttive', 'linee_guida'], required: true },
+      sezione: { type: String, enum: ['direttive', 'linee_guida', 'legale'], required: true },
       titolo: { type: String, required: true, trim: true },
       url: { type: String, required: true, trim: true },
       descrizione: { type: String, default: '', trim: true },

@@ -1,6 +1,6 @@
 <%- include('partials/header') %>
 <h1>Gradi</h1>
-<p class="sub">Per le spalline: copia le immagini nella cartella <code>public/gradi/</code> del progetto e indica qui il percorso, ad esempio <code>/gradi/finanziere.png</code>. Ordine più alto = grado più alto.</p>
+<p class="sub">Per ogni grado puoi indicare l'ID del ruolo Discord: quando un militare viene promosso, degradato o cambia grado, il portale toglie il ruolo vecchio e assegna quello nuovo<%= typeof discordSync !== 'undefined' && discordSync ? '' : ' (serve prima collegare il bot su Render)' %>. Per le spalline: copia le immagini nella cartella <code>public/gradi/</code> del progetto e indica qui il percorso, ad esempio <code>/gradi/finanziere.png</code>. Ordine più alto = grado più alto.</p>
 
 <div class="card">
   <h2>Spalline automatiche</h2>
@@ -24,7 +24,7 @@
 
 <div class="card scroll">
 <table>
-  <thead><tr><th>Spallina</th><th>Categoria</th><th>Modifica</th><th></th></tr></thead>
+  <thead><tr><th>Spallina</th><th>Categoria</th><th>Nome · ordine · ruolo Discord</th><th></th></tr></thead>
   <tbody>
   <% gradi.forEach(function(g){ %>
     <tr>
@@ -33,9 +33,10 @@
       <td>
         <form method="post" action="/gradi/<%= g._id %>" class="row" style="margin:0;flex-wrap:nowrap">
           <input type="hidden" name="_csrf" value="<%= csrf %>">
-          <input name="nome" value="<%= g.nome %>" required style="width:170px">
-          <input type="number" name="ordine" value="<%= g.ordine %>" style="width:80px">
-          <input name="immagine" value="<%= g.immagine %>" placeholder="/gradi/nome.png" style="width:190px">
+          <input name="nome" value="<%= g.nome %>" required style="width:190px" aria-label="Nome del grado">
+          <input type="number" name="ordine" value="<%= g.ordine %>" style="width:60px" aria-label="Ordine">
+          <input type="hidden" name="immagine" value="<%= g.immagine %>">
+          <input name="discordRoleId" value="<%= g.discordRoleId || '' %>" placeholder="ID ruolo Discord" inputmode="numeric" style="width:190px" aria-label="ID ruolo Discord">
           <button>Salva</button>
         </form>
       </td>
