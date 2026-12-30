@@ -1,0 +1,39 @@
+{
+  "ruoloBase": "1199843824743223356",
+  "canaleGestioni": "1243230917963812935",
+  "sezioni": {
+    "Ufficiali Generali": "1201538944836325477",
+    "Ufficiali Superiori": "1249828719112228936",
+    "Ufficiali Inferiori": "1249829641783607479",
+    "Ispettori": "1249829644299931768",
+    "Sovrintendenti": "1249829640457949204",
+    "Appuntati e Finanzieri": "1249830273051529331",
+    "Allievi": "1249830271176409253"
+  },
+  "gradi": [
+    { "nome": "Generale di Corpo d'Armata", "ruolo": "1317601673451016262", "sezione": "Ufficiali Generali" },
+    { "nome": "Generale di Divisione", "ruolo": "1317602155422683257", "sezione": "Ufficiali Generali" },
+    { "nome": "Generale di Brigata", "ruolo": "1200070474395291829", "sezione": "Ufficiali Generali" },
+    { "nome": "Colonnello", "ruolo": "1200070498965528667", "sezione": "Ufficiali Superiori" },
+    { "nome": "Tenente Colonnello", "ruolo": "1200070550047969300", "sezione": "Ufficiali Superiori" },
+    { "nome": "Maggiore", "ruolo": "1200070585590485083", "sezione": "Ufficiali Superiori" },
+    { "nome": "Capitano", "ruolo": "1200070621544067182", "sezione": "Ufficiali Inferiori" },
+    { "nome": "Tenente", "ruolo": "1200070672676818954", "sezione": "Ufficiali Inferiori" },
+    { "nome": "Sottotenente", "ruolo": "1200070694554316810", "sezione": "Ufficiali Inferiori" },
+    { "nome": "Luogotenente", "ruolo": "1200070729337688186", "sezione": "Ispettori" },
+    { "nome": "Maresciallo Aiutante", "ruolo": "1200070765559689256", "sezione": "Ispettori" },
+    { "nome": "Maresciallo Capo", "ruolo": "1200070828054822982", "sezione": "Ispettori" },
+    { "nome": "Maresciallo Ordinario", "ruolo": "1249829647558901760", "sezione": "Ispettori" },
+    { "nome": "Maresciallo", "ruolo": "1202348761062314014", "sezione": "Ispettori" },
+    { "nome": "Brigadiere Capo QS", "ruolo": "1483173016778182717", "sezione": "Sovrintendenti" },
+    { "nome": "Brigadiere Capo", "ruolo": "1200070864176152708", "sezione": "Sovrintendenti" },
+    { "nome": "Brigadiere", "ruolo": "1200070910162514032", "sezione": "Sovrintendenti" },
+    { "nome": "Vice Brigadiere", "ruolo": "1200070934963425371", "sezione": "Sovrintendenti" },
+    { "nome": "Appuntato Scelto QS", "ruolo": "1483171904851279973", "sezione": "Appuntati e Finanzieri" },
+    { "nome": "Appuntato Scelto", "ruolo": "1200070963132379166", "sezione": "Appuntati e Finanzieri" },
+    { "nome": "Appuntato", "ruolo": "1200071003318005860", "sezione": "Appuntati e Finanzieri" },
+    { "nome": "Finanziere Scelto", "ruolo": "1200071021479342081", "sezione": "Appuntati e Finanzieri" },
+    { "nome": "Finanziere", "ruolo": "1200071051795771422", "sezione": "Appuntati e Finanzieri" },
+    { "nome": "Allievo Finanziere", "ruolo": "1200071068631711804", "sezione": "Allievi" }
+  ]
+}

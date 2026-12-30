@@ -7,7 +7,8 @@ const session = require('express-session');
 const MongoStore = require('connect-mongo');
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
-const { User, Grado, Link, Gestione, Categoria, Provvedimento, Log, Setting, Turno, Verbale, Contatore, ESITI } = require('./models');
+const { User, Grado, Link, Gestione, Categoria, Provvedimento, Log, Setting, Turno, Verbale, Contatore, Ingresso, ESITI } = require('./models');
+const creaBot = require('./bot-discord');
 const Calcolo = require('./public/calcolo-sanzioni');
 const CODICI = require('./dati/codici.json');
 
@@ -192,12 +193,15 @@ async function syncRuoli(userOrId) {
   try {
     const cfg = await ruoliCfg();
     const gradi = await Grado.find();
-    const gestiti = new Set([...gradi.map((g) => g.discordRoleId), ...Object.values(cfg)].filter(isRoleId));
+    const g = u.grado ? gradi.find((x) => String(x._id) === String(u.grado._id || u.grado)) : null;
+    // senza un grado sul portale non si toccano i gradi che la persona ha già su Discord
+    const ruoliGrado = u.attivo && !g ? [] : gradi.flatMap((x) => [x.discordRoleId, x.discordSezioneId]);
+    const gestiti = new Set([...ruoliGrado, ...Object.values(cfg)].filter(isRoleId));
     const voluti = new Set();
     if (u.attivo) {
       if (isRoleId(cfg.roleBase)) voluti.add(cfg.roleBase);
-      const g = u.grado ? gradi.find((x) => String(x._id) === String(u.grado._id || u.grado)) : null;
       if (g && isRoleId(g.discordRoleId)) voluti.add(g.discordRoleId);
+      if (g && isRoleId(g.discordSezioneId)) voluti.add(g.discordSezioneId);
       const att = await Provvedimento.find({ utente: u._id, attivo: true });
       for (const p of att) {
         if (p.dataScadenza && p.dataScadenza < new Date()) continue;
@@ -300,6 +304,8 @@ async function syncSpalline(creaMancanti = false) {
   }
   return { collegati, creati, senza, file: files.length, nonAbbinati: creaMancanti ? [] : nonAbbinati.map((f) => f.stem) };
 }
+
+const bot = creaBot({ getSetting, setSetting, syncRuoli, normMatricola, prossimaMatricola, tempPassword, slug });
 
 // ---------- login ----------
 const tentativi = new Map();
@@ -605,7 +611,7 @@ app.get(
       .limit(limit)
       .populate('voci.utente', 'nome cognome matricola')
       .populate('creataDa', 'nome cognome');
-    res.render('gestioni', { title: 'Gestioni settimanali', gestioni });
+    res.render('gestioni', { title: 'Gestioni settimanali', gestioni, botAttivo: bot.attivo() });
   })
 );
 
@@ -650,7 +656,29 @@ app.post(
       voci: lista,
     });
     await log(req, 'gestione_creata', `Gestione settimanale del ${new Date(settimana).toLocaleDateString('it-IT')} (${lista.length} finanzieri)`);
-    flash(req, 'Gestione salvata.');
+    if (!bot.attivo()) flash(req, 'Gestione salvata.');
+    else {
+      const r = await pubblicaGestione(g._id);
+      flash(req, r.ok ? 'Gestione salvata e inviata su Discord.' : `Gestione salvata, ma non inviata su Discord (${r.motivo}).`, r.ok ? 'ok' : 'err');
+    }
+    res.redirect('/gestioni');
+  })
+);
+
+async function pubblicaGestione(id) {
+  const g = await Gestione.findById(id).populate({ path: 'voci.utente', populate: { path: 'grado' } }).populate('creataDa', 'nome cognome username');
+  if (!g) return { ok: false, motivo: 'gestione non trovata' };
+  const r = await bot.inviaGestione(g, nomeU(g.creataDa));
+  if (r.ok) await Gestione.findByIdAndUpdate(id, { inviataDiscord: new Date() });
+  return r;
+}
+
+app.post(
+  '/gestioni/:id/discord',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    const r = mongoose.isValidObjectId(req.params.id) ? await pubblicaGestione(req.params.id) : { ok: false, motivo: 'gestione non trovata' };
+    flash(req, r.ok ? 'Gestione inviata su Discord.' : `Gestione non inviata (${r.motivo}).`, r.ok ? 'ok' : 'err');
     res.redirect('/gestioni');
   })
 );
@@ -1122,6 +1150,87 @@ app.post(
   })
 );
 
+// ---------- ingressi da Discord ----------
+app.get(
+  '/ingressi',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    const tutti = await Ingresso.find().sort({ createdAt: -1 });
+    const collegati = new Set((await User.find({ discordId: { $ne: '' } })).map((u) => u.discordId));
+    res.render('ingressi', {
+      title: 'Ingressi Discord',
+      attivo: bot.attivo(),
+      stato: bot.stato,
+      attesa: tutti.filter((i) => i.stato === 'attesa' && !collegati.has(i.discordId)),
+      falliti: tutti.filter((i) => i.stato === 'creato' && i.dmInviato === false && collegati.has(i.discordId)),
+      ignorati: tutti.filter((i) => i.stato === 'ignorato' && !collegati.has(i.discordId)),
+      liberi: await User.find({ discordId: '', attivo: true, ruolo: { $ne: 'prefettura' } }).sort({ cognome: 1 }),
+    });
+  })
+);
+
+app.post(
+  '/ingressi/controlla',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    await bot.controlla();
+    res.redirect('/ingressi');
+  })
+);
+
+app.post(
+  '/ingressi/:id/approva',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id) || !bot.attivo()) return res.redirect('/ingressi');
+    if (mongoose.isValidObjectId(req.body.account)) {
+      const i = await Ingresso.findById(req.params.id);
+      const u = await User.findOne({ _id: req.body.account, discordId: '' });
+      if (!i || !u || (await User.exists({ discordId: i.discordId }))) {
+        flash(req, 'Collegamento non riuscito: account già collegato.', 'err');
+        return res.redirect('/ingressi');
+      }
+      u.discordId = i.discordId;
+      await u.save();
+      i.stato = 'collegato';
+      await i.save();
+      await log(req, 'discord_collegato', `${u.username}: collegato a @${i.username}`, u._id);
+      const sy = await syncRuoli(u);
+      flash(req, `${nomeU(u)} collegato a @${i.username}.` + esitoSync(sy), sy.ok === false ? 'err' : 'ok');
+      return res.redirect('/ingressi');
+    }
+    const r = await bot.approva(req.params.id, req.user._id);
+    if (r.errore) flash(req, r.errore, 'err');
+    else if (r.dm) flash(req, `Account ${r.utente.username} (${r.utente.matricola}) creato: credenziali inviate in privato.`);
+    else flash(req, `Account ${r.utente.username} (${r.utente.matricola}) creato, ma il messaggio privato non è arrivato. Usa «Invia nuove credenziali».`, 'err');
+    res.redirect('/ingressi');
+  })
+);
+
+app.post(
+  '/ingressi/:id/ignora',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    if (mongoose.isValidObjectId(req.params.id)) await Ingresso.findOneAndUpdate({ _id: req.params.id, stato: 'attesa' }, { stato: 'ignorato' });
+    res.redirect('/ingressi');
+  })
+);
+
+app.post(
+  '/ingressi/:id/credenziali',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    const r = mongoose.isValidObjectId(req.params.id) && bot.attivo() ? await bot.nuoveCredenziali(req.params.id) : null;
+    if (!r) flash(req, 'Account non trovato.', 'err');
+    else {
+      await log(req, 'password_reimpostata', `Nuove credenziali per ${r.utente.username}`, r.utente._id);
+      if (r.dm) flash(req, `Nuove credenziali inviate a ${nomeU(r.utente)}.`);
+      else flash(req, `Messaggio privato non consegnato. Dai tu le credenziali: ${r.utente.username} / ${r.pwd}`, 'err');
+    }
+    res.redirect('/ingressi');
+  })
+);
+
 // ---------- gradi ----------
 app.get(
   '/gradi',
@@ -1205,6 +1314,7 @@ app.get(
       supervisioneUrl: await getSetting('supervisioneUrl'),
       categorie: await Categoria.find().sort({ nome: 1 }),
       ruoli: await ruoliCfg(),
+      canaleGestioni: await getSetting('canaleGestioni'),
       ruoliKeys: RUOLI_KEYS,
       discordSync: discordBase(),
     });
@@ -1241,6 +1351,21 @@ app.post(
     for (const k of Object.keys(RUOLI_KEYS)) await setSetting(k, String(req.body[k] || '').trim());
     await log(req, 'impostazioni_modificate', 'Aggiornati i ruoli Discord');
     flash(req, 'Ruoli Discord salvati.');
+    res.redirect('/impostazioni');
+  })
+);
+
+app.post(
+  '/impostazioni/canale',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    const v = String(req.body.canaleGestioni || '').trim();
+    if (v && !isRoleId(v)) flash(req, "L'ID del canale è un numero di 17-20 cifre.", 'err');
+    else {
+      await setSetting('canaleGestioni', v);
+      await log(req, 'impostazioni_modificate', 'Aggiornato il canale delle gestioni');
+      flash(req, 'Canale salvato.');
+    }
     res.redirect('/impostazioni');
   })
 );
@@ -1338,6 +1463,7 @@ async function seed() {
     if (!(await Categoria.exists({ nome }))) await Categoria.create({ nome, tipo });
   }
   await syncSpalline();
+  await bot.precaricaRuoli();
   if (!(await User.exists({ ruolo: 'ufficiale' }))) {
     const username = (process.env.ADMIN_USERNAME || 'admin').toLowerCase();
     const pwd = process.env.ADMIN_PASSWORD || tempPassword();
@@ -1378,6 +1504,7 @@ mongoose
     app.listen(port, () => console.log(`Portale GdF Roma RP in ascolto sulla porta ${port}`));
     setInterval(chiudiScaduti, 10 * 60 * 1000);
     chiudiScaduti();
+    bot.avvia();
   })
   .catch((e) => {
     console.error('Errore di avvio:', e);

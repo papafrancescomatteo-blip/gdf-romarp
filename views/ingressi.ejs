@@ -1,0 +1,66 @@
+<%- include('partials/header') %>
+<header class="pagehead">
+  <div>
+    <h1>Ingressi Discord</h1>
+    <p class="sub">Chi riceve il ruolo della GdF su Discord ottiene da solo matricola, account e credenziali in privato.</p>
+  </div>
+  <% if (attivo) { %>
+  <form method="post" action="/ingressi/controlla"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn">Controlla ora</button></form>
+  <% } %>
+</header>
+
+<% if (!attivo) { %>
+<div class="flash err">Bot non collegato: su Render imposta DISCORD_BOT_TOKEN e DISCORD_GUILD_ID.</div>
+<% } else if (stato.errore) { %>
+<div class="flash err"><%= stato.errore %></div>
+<% } else if (stato.ultimo) { %>
+<div class="flash ok">Bot collegato. I nuovi ingressi vengono controllati ogni minuto.</div>
+<% } %>
+
+<div class="card">
+  <h2>Da approvare (<%= attesa.length %>)</h2>
+  <p class="muted">Persone che avevano già il ruolo quando il bot è stato collegato, o con lo stesso nome di un account esistente. Per ognuna crea un account nuovo oppure collega quello che ha già.</p>
+  <% attesa.forEach(function(i){ %>
+  <div class="link-item">
+    <div><strong><%= i.nome %></strong><br><small class="muted">@<%= i.username %></small></div>
+    <div class="ingr">
+      <form method="post" action="/ingressi/<%= i._id %>/approva">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <select name="account" aria-label="Account per <%= i.nome %>">
+          <option value="">Crea account e invia credenziali</option>
+          <% liberi.forEach(function(u){ %><option value="<%= u._id %>"<%= nomeCompleto(u).toLowerCase() === i.nome.toLowerCase() ? ' selected' : '' %>>Collega a <%= nomeCompleto(u) %> (<%= u.username %>)</option><% }) %>
+        </select>
+        <button>Conferma</button>
+      </form>
+      <form method="post" action="/ingressi/<%= i._id %>/ignora"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="sec">Ignora</button></form>
+    </div>
+  </div>
+  <% }) %>
+</div>
+
+<% if (falliti.length) { %>
+<div class="card">
+  <h2>Credenziali non consegnate (<%= falliti.length %>)</h2>
+  <p class="muted">Di solito la persona ha i messaggi privati chiusi. Riprova: se non riesce, la nuova password compare a te.</p>
+  <% falliti.forEach(function(i){ %>
+  <div class="link-item">
+    <div><strong><%= i.nome %></strong><br><small class="muted">@<%= i.username %></small></div>
+    <form method="post" action="/ingressi/<%= i._id %>/credenziali"><input type="hidden" name="_csrf" value="<%= csrf %>"><button>Invia nuove credenziali</button></form>
+  </div>
+  <% }) %>
+</div>
+<% } %>
+
+<% if (ignorati.length) { %>
+<div class="card">
+  <details><summary>Ignorati (<%= ignorati.length %>)</summary>
+  <% ignorati.forEach(function(i){ %>
+  <div class="link-item">
+    <div><strong><%= i.nome %></strong><br><small class="muted">@<%= i.username %></small></div>
+    <form method="post" action="/ingressi/<%= i._id %>/approva"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="sec">Crea account</button></form>
+  </div>
+  <% }) %>
+  </details>
+</div>
+<% } %>
+<%- include('partials/footer') %>
