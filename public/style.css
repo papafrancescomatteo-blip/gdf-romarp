@@ -22,8 +22,8 @@ body.app{display:grid;grid-template-columns:var(--lato) minmax(0,1fr);min-height
 .side{position:sticky;top:0;height:100vh;overflow:auto;background:var(--verde);color:#d5e3dc;display:flex;flex-direction:column;padding-top:5px;scrollbar-width:none}
 .brand{display:flex;align-items:center;gap:14px;padding:22px 22px 18px;text-decoration:none}
 .brand,.brand:hover{color:#fff}
-.fiamma{fill:var(--fiamma);flex:none;display:block}
-.brand .fiamma{width:30px;height:40px}
+.logo{flex:none;display:block;border-radius:50%}
+.brand .logo{width:54px;height:54px}
 .brand strong{display:block;font-weight:700;font-size:1.22rem;line-height:1.15}
 .brand small{display:block;color:#a9c3b7;font-size:.92rem}
 .apri-menu{display:none}
@@ -185,7 +185,7 @@ a.tile:hover small{color:#d5e3dc}
 /* ---------- accesso ---------- */
 .hero{min-height:100vh;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);padding-top:5px}
 .hero-l{position:relative;overflow:hidden;background:var(--verde);color:#fff;padding:52px 6vw;display:flex;flex-direction:column;gap:clamp(28px,6vh,64px)}
-.hero-l>.fiamma{position:absolute;right:-9%;bottom:-16%;height:80%;width:auto}
+.hero-l>.logo{width:min(100%,52vh,440px);height:auto;margin:auto}
 .hero-l .testo{position:relative;max-width:19rem}
 .hero-l h1{font-size:clamp(2.5rem,4.6vw,4rem);line-height:1.02;margin:0 0 16px}
 .hero-l p{margin:0;color:#d5e3dc;font-size:1.1rem}
@@ -247,7 +247,7 @@ button.togli:hover{background:none;color:#6e1a14}
   body.app{display:block}
   .side{position:static;height:auto;overflow:visible;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between}
   .brand{padding:14px 18px}
-  .brand .fiamma{width:24px;height:32px}
+  .brand .logo{width:46px;height:46px}
   .js .apri-menu{display:block;margin-right:18px;background:transparent;border-color:#a9c3b7}
   .menu{flex:0 0 100%}
   .who{position:static}
@@ -258,8 +258,8 @@ button.togli:hover{background:none;color:#6e1a14}
   h1{font-size:1.85rem}
   .hero{grid-template-columns:1fr;grid-template-rows:auto 1fr}
   .hero-l{padding:28px 22px;gap:26px}
-  .hero-l>.fiamma{height:125%;bottom:-45%;right:-6%}
-  .hero-l .testo{max-width:15rem}
+  .hero-l>.logo{position:absolute;right:20px;top:50%;width:112px;margin:0;transform:translateY(-50%)}
+  .hero-l .testo{max-width:11rem}
   .hero-l .testo p{display:none}
   .hero-l h1{margin:0;font-size:2.1rem}
   .hero-r{align-items:flex-start}
