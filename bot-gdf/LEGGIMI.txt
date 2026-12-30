@@ -1,0 +1,13 @@
+BOT GDF ROMA RP
+
+1. Carica tutti i file nella cartella principale dell'hosting (index.js deve stare fuori da ogni sottocartella).
+2. Apri il file .env e compila i 4 valori. Se non lo vedi, mostra i file nascosti oppure inserisci gli
+   stessi 4 nomi tra le variabili d'ambiente del pannello.
+3. Scegli Node.js 18 o superiore. File di avvio: index.js
+4. Se il pannello non installa i pacchetti da solo, esegui: npm install
+5. Avvia. Nella console devono comparire "Database collegato." e "Bot online come ...".
+
+Prima di avviare:
+- Discord Developer Portal, pagina Bot: attiva "Server Members Intent".
+- Sul server Discord: permesso Gestire i ruoli e ruolo del bot sopra a quelli della GdF.
+- MongoDB Atlas, Network Access: deve essere permesso l'indirizzo dell'hosting (o 0.0.0.0/0).
