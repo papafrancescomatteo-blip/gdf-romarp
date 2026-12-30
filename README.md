@@ -48,6 +48,9 @@ Metti le immagini in `public/gradi/` (vanno committate su GitHub: il disco di Re
 ## Schede dei provvedimenti
 Ogni provvedimento registrato pubblica una scheda su Discord con il ping della persona (canale in Impostazioni, altrimenti quello delle gestioni). Avvertimenti e sospensioni dati a mano su Discord vengono importati nello storico, così il conteggio continua dal numero giusto.
 
+## Comandi Discord del servizio
+`/inizia servizio`, `/servizio pausa`, `/servizio riprendi`, `/fine servizio`, `/leaderboard servizio` e `/leaderboard personale`. Li gestisce il bot sull'hosting (`bot.js` con `comandi.js` e `servizio.js`): se è spento funzionano solo i pulsanti del portale. Le regole dei turni stanno in `servizio.js`, usato anche dal sito.
+
 ## Portale ore
 Gli ufficiali vedono le ore di ogni settimana, aggiungono, correggono o tolgono turni e possono azzerarli tutti (con ripristino). Sotto le ore minime (5) viene consigliato un avvertimento, dalle ore premio (10) una promozione o una nota di merito: le soglie si cambiano nella pagina e nulla si applica da solo.
 
