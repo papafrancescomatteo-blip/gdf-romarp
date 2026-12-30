@@ -3,7 +3,7 @@
 // Serve "Server Members Intent" attivo nel Developer Portal di Discord.
 const bcrypt = require('bcryptjs');
 const { User, Grado, Log, Ingresso } = require('./models');
-const { getSetting, setSetting, syncRuoli, normMatricola, prossimaMatricola, tempPassword, slug } = require('./comune');
+const { getSetting, setSetting, syncRuoli, isRoleId, ruoliCfg, AVVERTIMENTI, contaAvvertimento, normMatricola, prossimaMatricola, tempPassword, slug } = require('./comune');
 const RUOLI = require('./dati/ruoli-discord.json');
 
 const API = 'https://discord.com/api/v10';
@@ -273,6 +273,72 @@ module.exports = function creaBot() {
     }
   }
 
+  // ---------- schede dei provvedimenti ----------
+  const SCHEDE = {
+    avvertimento: ['Avvertimento', 0xf1c40f],
+    sospensione: ['Sospensione', 0xff8c00],
+    restrizione: ['Sospensione dalla guida', 0xff8c00],
+    reparto: ['Sospensione da un reparto', 0xff8c00],
+    promozione: ['Promozione', 0x00e600],
+    degradazione: ['Degradazione', 0xe74c3c],
+    licenziamento: ['Licenziamento', 0xc0392b],
+    merito: ['Nota di merito', 0x3498db],
+  };
+
+  // p con utente, emessoDa, gradoPrima e gradoDopo già popolati
+  async function inviaProvvedimento(p) {
+    if (!attivo()) return { ok: false, motivo: 'bot non collegato' };
+    const canale = (await getSetting('canaleProvvedimenti')) || (await getSetting('canaleGestioni'));
+    if (!canale) return { ok: false, motivo: 'canale non impostato' };
+    const cfg = await ruoliCfg();
+    const nome = (x) => pulisci(x ? `${x.nome} ${x.cognome}`.trim() || x.username : '—') || '—';
+    const persona = (x) => (x && isRoleId(x.discordId) ? `<@${x.discordId}>` : nome(x));
+    const grado = (g) => (!g ? '—' : isRoleId(g.discordRoleId) ? `<@&${g.discordRoleId}>` : pulisci(g.nome));
+    const quando = (x) => new Date(x).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Rome' }).replace(',', '');
+    const [titolo, colore] = SCHEDE[p.tipo] || [p.categoria, 0x95a5a6];
+    const campi = [
+      ['Agente', persona(p.utente)],
+      ['Superiore', persona(p.emessoDa)],
+      ['Generalità', nome(p.utente)],
+      ['Motivo', pulisci(String(p.motivo).replace(/ \[(?:[^\]]* → [^\]]*|account disattivato)\]$/, '')) || '—'],
+    ];
+    if (contaAvvertimento(p) && p.livello) {
+      const id = cfg[AVVERTIMENTI[Math.min(p.livello, AVVERTIMENTI.length) - 1]];
+      campi.push(['Tipo di Avvertimento', isRoleId(id) && p.livello <= AVVERTIMENTI.length ? `<@&${id}>` : `${p.livello}° avvertimento`]);
+    }
+    if (p.tipo === 'promozione' || p.tipo === 'degradazione') campi.push(['Grado Precedente', grado(p.gradoPrima)], ['Grado Successivo', grado(p.gradoDopo)]);
+    const fine = p.finoA ? pulisci(p.finoA) : p.dataScadenza ? new Date(p.dataScadenza).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' }) : '';
+    if (['sospensione', 'restrizione', 'reparto'].includes(p.tipo)) campi.push(['Inizio Sospensione', quando(p.createdAt)], ['Fine Sospensione', fine || 'Da definire']);
+    else {
+      campi.push(['Data del Provvedimento', quando(p.createdAt)]);
+      if (fine) campi.push(['Scadenza', fine]);
+    }
+    const sito = (process.env.SITE_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '');
+    const icona = sito.startsWith('https://') ? { icon_url: sito + '/logo-128.png' } : {};
+    const ping = isRoleId(p.utente?.discordId) ? p.utente.discordId : '';
+    try {
+      const r = await api('POST', `/channels/${canale}/messages`, {
+        // la menzione dentro la scheda non avvisa nessuno: il ping vero sta nel testo del messaggio
+        ...(ping ? { content: `<@${ping}>` } : {}),
+        embeds: [
+          {
+            author: { name: 'GdF | Portale', ...icona },
+            title: `${titolo} - GdF Roma RP`.slice(0, 256),
+            color: colore,
+            fields: campi.map(([n, v]) => ({ name: '`' + n + ':`', value: v.slice(0, 1024) })),
+            footer: { text: `Azione registrata da ${p.emessoDa ? `${p.emessoDa.nome} ${p.emessoDa.cognome}`.trim() || p.emessoDa.username : 'portale'}`, ...icona },
+          },
+        ],
+        allowed_mentions: { parse: [], users: ping ? [ping] : [] },
+      });
+      if (r.ok) return { ok: true, ping: !!ping };
+      const motivi = { 401: 'token del bot non valido', 403: 'il bot non può scrivere nel canale', 404: 'canale non trovato' };
+      return { ok: false, motivo: motivi[r.status] || `Discord ha risposto ${r.status}` };
+    } catch (e) {
+      return { ok: false, motivo: 'errore di rete' };
+    }
+  }
+
   // ---------- bot separato (bot.js su un hosting) ----------
   // Il bot separato lascia un segnale a ogni controllo: finché è recente il sito non controlla gli ingressi.
   const segnala = () => setSetting('botEsterno', JSON.stringify({ ultimo: Date.now(), errore: stato.errore }));
@@ -292,6 +358,7 @@ module.exports = function creaBot() {
     stato,
     precaricaRuoli,
     inviaGestione,
+    inviaProvvedimento,
     controlla: () => inCoda(controlla),
     approva: (id, autore) => inCoda(() => approva(id, autore)),
     nuoveCredenziali: (id) => inCoda(() => nuoveCredenziali(id)),

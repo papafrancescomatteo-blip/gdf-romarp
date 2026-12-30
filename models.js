@@ -25,6 +25,7 @@ const User = mongoose.model(
       grado: { type: Schema.Types.ObjectId, ref: 'Grado', default: null },
       attivo: { type: Boolean, default: true },
       discordId: { type: String, trim: true, default: '' },
+      ruoliPortale: { type: [String], default: [] }, // ruoli dei provvedimenti che il portale conosce già
     },
     { timestamps: true }
   )
@@ -95,6 +96,12 @@ const Provvedimento = mongoose.model(
       motivo: { type: String, default: '' },
       emessoDa: { type: Schema.Types.ObjectId, ref: 'User' },
       dataScadenza: { type: Date, default: null },
+      finoA: { type: String, default: '' }, // fine scritta a parole, es. "Fino al conseguimento del porto d'armi"
+      livello: { type: Number, default: 0 }, // numero dell'avvertimento al momento dell'emissione
+      gradoPrima: { type: Schema.Types.ObjectId, ref: 'Grado', default: null },
+      gradoDopo: { type: Schema.Types.ObjectId, ref: 'Grado', default: null },
+      inviatoDiscord: { type: Date, default: null },
+      erroreDiscord: { type: String, default: '' },
       attivo: { type: Boolean, default: true },
       revocatoDa: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     },

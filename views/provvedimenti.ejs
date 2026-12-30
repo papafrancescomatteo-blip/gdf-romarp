@@ -19,10 +19,12 @@
           <% categorie.forEach(function(c){ %><option value="<%= c._id %>" data-tipo="<%= c.tipo %>"><%= c.nome %></option><% }) %>
         </select></div>
       <div style="max-width:200px"><label>Scadenza (facoltativa)</label><input type="date" name="dataScadenza"></div>
+      <div><label>Fine a parole (facoltativa)</label><input name="finoA" maxlength="120" placeholder="Fino al conseguimento del porto d'armi"></div>
       <div id="gradoBox" style="display:none"><label>Nuovo grado</label>
         <select name="grado"><option value="">— seleziona —</option><% gradi.forEach(function(g){ %><option value="<%= g._id %>"><%= g.nome %></option><% }) %></select></div>
     </div>
     <div class="row"><div><label>Motivo</label><textarea name="motivo" maxlength="1000" required></textarea></div></div>
+    <% if (botAttivo) { %><p class="muted">Registrando, i ruoli Discord cambiano da soli e nel canale esce la scheda con il ping della persona.</p><% } %>
     <button>Registra</button>
   </form>
 </div>
@@ -37,7 +39,7 @@
       <tr>
         <td><%= d(p.createdAt) %></td>
         <td><%= nomeCompleto(p.utente) %></td>
-        <td><span class="tag <%= p.tipo %>"><%= p.categoria %></span><%= p.dataScadenza ? ' fino al ' + d(p.dataScadenza) : '' %></td>
+        <td><span class="tag <%= p.tipo %>"><%= p.categoria %></span><%= fineProvv(p) %></td>
         <td><%= p.motivo %></td>
         <td><%= nomeCompleto(p.emessoDa) %></td>
         <td>
@@ -46,6 +48,11 @@
             <input type="hidden" name="_csrf" value="<%= csrf %>"><button class="sec">Chiudi</button>
           </form>
           <% } else { %><span class="muted">Chiuso</span><% } %>
+          <% if (botAttivo && p.erroreDiscord) { %>
+          <form method="post" action="/provvedimenti/<%= p._id %>/discord" class="inline">
+            <input type="hidden" name="_csrf" value="<%= csrf %>"><button class="sec" title="Non inviata: <%= p.erroreDiscord %>">Invia su Discord</button>
+          </form>
+          <% } %>
         </td>
       </tr>
     <% }) %>

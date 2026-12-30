@@ -45,6 +45,9 @@ Metti le immagini in `public/gradi/` (vanno committate su GitHub: il disco di Re
 - I codici stanno in `dati/codici.json`: per cambiare un importo si modifica lì. Codice della Strada dall'Allegato A della delibera SCS, Codice Penale dal foglio di Roma RP.
 - Regole in `public/calcolo-sanzioni.js`, solo per il Codice della Strada: +25% tra le 22:00 e le 07:00, massimo edittale se la stessa persona ha già la stessa violazione negli ultimi 24 mesi, scatti per km/h, +50% del danno (da € 4.001) per SCS-005. Il server rifà sempre il calcolo prima di salvare.
 
+## Schede dei provvedimenti
+Ogni provvedimento registrato pubblica una scheda su Discord con il ping della persona (canale in Impostazioni, altrimenti quello delle gestioni). Avvertimenti e sospensioni dati a mano su Discord vengono importati nello storico, così il conteggio continua dal numero giusto.
+
 ## PIN delle pagine riservate
 Gradi, Registro attività e Impostazioni chiedono un PIN unico per tutti gli ufficiali. Lo sceglie il primo ufficiale che apre una di queste pagine e si cambia da Impostazioni. È salvato cifrato nel database: non scriverlo mai nel codice. Se viene dimenticato, imposta `PIN_RISERVATO` su Render.
 

@@ -44,12 +44,12 @@
 </div>
 
 <div class="card">
-  <h2>Canale delle gestioni</h2>
-  <p class="sub">Ogni gestione settimanale salvata viene pubblicata in questo canale Discord. Il bot deve poterlo vedere, scriverci e incorporare link. Lascia vuoto per non inviarle.</p>
+  <h2>Canali Discord</h2>
+  <p class="sub">Qui il portale pubblica le gestioni settimanali e una scheda per ogni provvedimento, con il ping della persona. Il bot deve poter vedere i canali, scriverci e incorporare link.</p>
   <form method="post" action="/impostazioni/canale">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
-    <div class="row"><div><label for="canaleGestioni">ID del canale</label><input id="canaleGestioni" name="canaleGestioni" value="<%= canaleGestioni %>" inputmode="numeric"></div></div>
-    <button>Salva canale</button>
+    <div class="row"><div><label for="canaleGestioni">Gestioni settimanali</label><input id="canaleGestioni" name="canaleGestioni" value="<%= canaleGestioni %>" inputmode="numeric"></div><div><label for="canaleProvvedimenti">Provvedimenti (vuoto = stesso canale)</label><input id="canaleProvvedimenti" name="canaleProvvedimenti" value="<%= canaleProvvedimenti %>" inputmode="numeric"></div></div>
+    <button>Salva canali</button>
   </form>
 </div>
 
