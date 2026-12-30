@@ -8,6 +8,13 @@
 <div class="card">
   <h2>Settimana del <%= d(g.settimana) %><%= g.etichetta ? ' · ' + g.etichetta : '' %></h2>
   <p class="muted">Compilata da <%= nomeCompleto(g.creataDa) %> il <%= dt(g.createdAt) %></p>
+  <% if (me.ruolo === 'ufficiale' && botAttivo) { %>
+  <form method="post" action="/gestioni/<%= g._id %>/discord" class="row"<% if (g.inviataDiscord) { %> onsubmit="return confirm('È già stata inviata. Pubblicarla di nuovo?')"<% } %>>
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <button class="sec"><%= g.inviataDiscord ? 'Invia di nuovo su Discord' : 'Invia su Discord' %></button>
+    <% if (g.inviataDiscord) { %><small class="muted">Inviata il <%= dt(g.inviataDiscord) %></small><% } %>
+  </form>
+  <% } %>
   <% if (me.ruolo === 'prefettura' || i === 0) { %>
     <%- include('partials/tabella-gestione', { g: g }) %>
   <% } else { %>

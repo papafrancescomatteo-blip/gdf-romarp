@@ -37,6 +37,7 @@ const Grado = mongoose.model(
     immagine: { type: String, default: '' }, // es. /gradi/finanziere.png
     categoria: { type: String, default: '' }, // es. Ufficiali Superiori
     discordRoleId: { type: String, default: '' }, // ruolo Discord assegnato a chi ha questo grado
+    discordSezioneId: { type: String, default: '' }, // ruolo separatore della sezione, es. Ispettori GdF
   })
 );
 
@@ -61,6 +62,7 @@ const Gestione = mongoose.model(
       settimana: { type: Date, required: true }, // lunedì della settimana
       etichetta: { type: String, default: '', trim: true },
       creataDa: { type: Schema.Types.ObjectId, ref: 'User' },
+      inviataDiscord: { type: Date, default: null },
       voci: [
         {
           utente: { type: Schema.Types.ObjectId, ref: 'User' },
@@ -154,6 +156,21 @@ const Verbale = mongoose.model(
   )
 );
 
+// persone con il ruolo base su Discord già viste dal bot
+const Ingresso = mongoose.model(
+  'Ingresso',
+  new Schema(
+    {
+      discordId: { type: String, required: true, unique: true },
+      nome: { type: String, default: '' },
+      username: { type: String, default: '' },
+      stato: { type: String, enum: ['attesa', 'creato', 'collegato', 'ignorato'], default: 'attesa' },
+      dmInviato: { type: Boolean, default: null },
+    },
+    { timestamps: true }
+  )
+);
+
 const Contatore = mongoose.model('Contatore', new Schema({ _id: String, n: { type: Number, default: 0 } }));
 
-module.exports = { User, Grado, Link, Gestione, Categoria, Provvedimento, Log, Setting, Turno, Verbale, Contatore, ESITI };
+module.exports = { User, Grado, Link, Gestione, Categoria, Provvedimento, Log, Setting, Turno, Verbale, Contatore, Ingresso, ESITI };

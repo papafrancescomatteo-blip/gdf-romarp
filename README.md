@@ -45,6 +45,13 @@ Metti le immagini in `public/gradi/` (vanno committate su GitHub: il disco di Re
 - I codici stanno in `dati/codici.json`: per cambiare un importo si modifica lì. Codice della Strada dall'Allegato A della delibera SCS, Codice Penale dal foglio di Roma RP.
 - Regole in `public/calcolo-sanzioni.js`, solo per il Codice della Strada: +25% tra le 22:00 e le 07:00, massimo edittale se la stessa persona ha già la stessa violazione negli ultimi 24 mesi, scatti per km/h, +50% del danno (da € 4.001) per SCS-005. Il server rifà sempre il calcolo prima di salvare.
 
+## Bot Discord
+Servono `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` e l'interruttore **Server Members Intent** attivo (Developer Portal → Bot). Il bot è in `bot-discord.js` e usa solo l'API REST: su Discord appare offline, è normale.
+- **Ingressi** (`/ingressi`, ufficiali): ogni minuto il sito cerca chi ha ricevuto il ruolo base, crea account e matricola e manda le credenziali in privato. Nome e matricola si leggono dal soprannome, il grado dai ruoli (altrimenti Allievo Finanziere).
+- Chi aveva già il ruolo al primo collegamento, o ha lo stesso nome di un account esistente, va approvato a mano.
+- **Gestioni**: ogni gestione salvata viene pubblicata nel canale scelto in Impostazioni.
+- **ID iniziali** di ruoli, sezioni e canale: `dati/ruoli-discord.json`, caricati una sola volta al primo avvio. Dopo si modificano dal sito.
+
 ## Ruoli Discord automatici
 Servono `DISCORD_BOT_TOKEN` e `DISCORD_GUILD_ID` (il ruolo "In servizio" usa anche `DISCORD_ROLE_SERVIZIO`).
 - **Gradi**: per ogni grado si indica l'ID del ruolo Discord. Promozioni, degradazioni e cambi di grado dalle Matricole tolgono il ruolo vecchio e danno quello nuovo.
