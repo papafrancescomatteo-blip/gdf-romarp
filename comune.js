@@ -1,6 +1,10 @@
 // Funzioni usate sia dal sito (server.js) sia dal bot sull'hosting (bot.js).
 const crypto = require('crypto');
 const { User, Grado, Provvedimento, Setting } = require('./models');
+const RUOLI = require('./dati/ruoli-discord.json');
+
+// tutti i ruoli del corpo, anche se nel portale un ID è stato cambiato: chi lascia la GdF li perde
+const RUOLI_GDF = [RUOLI.ruoloBase, ...Object.values(RUOLI.sezioni), ...RUOLI.gradi.map((g) => g.ruolo)];
 
 const getSetting = async (key) => (await Setting.findOne({ key }))?.value || '';
 const setSetting = (key, value) => Setting.findOneAndUpdate({ key }, { value }, { upsert: true });
@@ -106,7 +110,7 @@ async function syncRuoli(userOrId) {
     const g = u.grado ? gradi.find((x) => String(x._id) === String(u.grado._id || u.grado)) : null;
     // senza un grado sul portale non si toccano i gradi che la persona ha già su Discord
     const ruoliGrado = u.attivo && !g ? [] : gradi.flatMap((x) => [x.discordRoleId, x.discordSezioneId]);
-    const gestiti = new Set([...ruoliGrado, ...Object.values(cfg)].filter(isRoleId));
+    const gestiti = new Set([...ruoliGrado, ...Object.values(cfg), ...(u.attivo ? [] : [...RUOLI_GDF, process.env.DISCORD_ROLE_SERVIZIO])].filter(isRoleId));
     const voluti = new Set();
     if (u.attivo) {
       if (isRoleId(cfg.roleBase)) voluti.add(cfg.roleBase);

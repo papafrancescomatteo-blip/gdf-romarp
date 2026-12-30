@@ -1,0 +1,44 @@
+<%- include('partials/header') %>
+<header class="pagehead">
+  <div><h1>Turni di <%= nomeCompleto(u) %></h1><p class="sub"><%= [u.matricola, u.grado ? u.grado.nome : ''].filter(Boolean).join(', ') %><%= u.matricola || u.grado ? '. ' : '' %>Settimana dal <%= d(da) %> al <%= d(ultimo) %>: <b><%= fmtMin(min) %></b> su <%= oreTesto(soglie.minime * 60) %> minime.</p></div>
+  <a class="btn sec" href="/ore?settimana=<%= settimana %>">Torna al portale ore</a>
+</header>
+
+<div class="row sett">
+  <a class="btn sec" href="/ore/<%= u._id %>?settimana=<%= prima %>">Settimana prima</a>
+  <% if (!inCorso) { %><a class="btn sec" href="/ore/<%= u._id %>?settimana=<%= dopo %>">Settimana dopo</a><% } %>
+</div>
+
+<div class="card">
+  <h2>Turni della settimana</h2>
+  <% if (!turni.length) { %><p class="muted">Nessun turno in questa settimana. Puoi aggiungerne uno qui sotto.</p><% } else { %>
+  <ul class="righe">
+    <% turni.forEach(function(t){ %>
+    <li class="turno">
+      <form method="post" action="/ore/turni/<%= t._id %>" class="row">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <div><label for="i<%= t._id %>">Inizio</label><input type="datetime-local" id="i<%= t._id %>" name="inizio" value="<%= oraCampo(t.inizio) %>" required></div>
+        <div><label for="f<%= t._id %>">Fine<%= t.fine ? '' : ' (vuoto = ancora in servizio)' %></label><input type="datetime-local" id="f<%= t._id %>" name="fine" value="<%= t.fine ? oraCampo(t.fine) : '' %>" <%= t.fine ? 'required' : '' %>></div>
+        <div class="durata"><b><%= fmtMin(t.fine ? t.durataMin : Math.round((Date.now() - t.inizio) / 60000)) %></b><% if (!t.fine) { %><span class="tag ok">in servizio</span><% } else if (t.corretto) { %><span class="tag">modificato</span><% } %></div>
+        <button>Salva</button>
+      </form>
+      <form method="post" action="/ore/turni/<%= t._id %>/elimina" onsubmit="return confirm('Togliere questo turno?')"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="danger">Togli</button></form>
+    </li>
+    <% }) %>
+  </ul>
+  <% } %>
+</div>
+
+<div class="card">
+  <h2>Aggiungi un turno</h2>
+  <form method="post" action="/ore/<%= u._id %>/turni">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="row">
+      <div><label for="ni">Inizio</label><input type="datetime-local" id="ni" name="inizio" required></div>
+      <div><label for="nf">Fine</label><input type="datetime-local" id="nf" name="fine" required></div>
+    </div>
+    <p class="muted">Ora italiana. Un turno dura al massimo 24 ore e conta nella settimana in cui inizia.</p>
+    <button>Aggiungi turno</button>
+  </form>
+</div>
+<%- include('partials/footer') %>

@@ -5,25 +5,28 @@
 
 <div class="card">
   <h2>Nuovo provvedimento</h2>
+  <% if (bozza) { %><p class="avviso">Compilato dal portale ore per <%= bozza.nome %>. Controlla e premi Registra: finché non lo fai non succede niente.</p><% } %>
   <form method="post" action="/provvedimenti">
+    <% if (bozza) { %><input type="hidden" name="settimanaOre" value="<%= bozza.settimana %>"><% } %>
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <div class="row">
       <div><label>Militare</label>
         <select name="utente" required>
           <option value="">— seleziona —</option>
-          <% finanzieri.forEach(function(u){ %><option value="<%= u._id %>"><%= u.cognome %> <%= u.nome %><%= u.matricola ? ' (' + u.matricola + ')' : '' %></option><% }) %>
+          <% finanzieri.forEach(function(u){ %><option value="<%= u._id %>"<%= bozza && bozza.utente === String(u._id) ? ' selected' : '' %>><%= u.cognome %> <%= u.nome %><%= u.matricola ? ' (' + u.matricola + ')' : '' %></option><% }) %>
         </select></div>
       <div><label>Categoria</label>
         <select name="categoria" id="cat" required>
           <option value="">— seleziona —</option>
-          <% categorie.forEach(function(c){ %><option value="<%= c._id %>" data-tipo="<%= c.tipo %>"><%= c.nome %></option><% }) %>
+          <% categorie.forEach(function(c){ %><option value="<%= c._id %>" data-tipo="<%= c.tipo %>"<%= bozza && bozza.categoria === String(c._id) ? ' selected' : '' %>><%= c.nome %></option><% }) %>
         </select></div>
       <div style="max-width:200px"><label>Scadenza (facoltativa)</label><input type="date" name="dataScadenza"></div>
       <div><label>Fine a parole (facoltativa)</label><input name="finoA" maxlength="120" placeholder="Fino al conseguimento del porto d'armi"></div>
       <div id="gradoBox" style="display:none"><label>Nuovo grado</label>
-        <select name="grado"><option value="">— seleziona —</option><% gradi.forEach(function(g){ %><option value="<%= g._id %>"><%= g.nome %></option><% }) %></select></div>
+        <select name="grado"><option value="">— seleziona —</option><% gradi.forEach(function(g){ %><option value="<%= g._id %>"<%= bozza && bozza.grado === String(g._id) ? ' selected' : '' %>><%= g.nome %></option><% }) %></select></div>
     </div>
-    <div class="row"><div><label>Motivo</label><textarea name="motivo" maxlength="1000" required></textarea></div></div>
+    <div class="row"><div><label>Motivo</label><textarea name="motivo" maxlength="1000" required><%= bozza ? bozza.motivo : '' %></textarea></div></div>
+    <p class="avviso" id="avvisoLic" hidden>Il licenziamento annulla subito le credenziali, chiude il turno e toglie tutti i ruoli GdF su Discord.</p>
     <% if (botAttivo) { %><p class="muted">Registrando, i ruoli Discord cambiano da soli e nel canale esce la scheda con il ping della persona.</p><% } %>
     <button>Registra</button>
   </form>
@@ -62,7 +65,7 @@
 </div>
 <script>
 (function(){var s=document.getElementById('cat'),g=document.getElementById('gradoBox');
-function u(){var o=s.options[s.selectedIndex];var t=o&&o.dataset.tipo;g.style.display=(t==='promozione'||t==='degradazione')?'block':'none'}
+function u(){var o=s.options[s.selectedIndex];var t=o&&o.dataset.tipo;g.style.display=(t==='promozione'||t==='degradazione')?'block':'none';document.getElementById('avvisoLic').hidden=t!=='licenziamento'}
 s.addEventListener('change',u);u();})();
 </script>
 <%- include('partials/footer') %>

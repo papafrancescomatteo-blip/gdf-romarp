@@ -11,17 +11,19 @@
     </div>
   </div>
   <div class="card scroll">
+    <p><button type="button" class="sec" id="proponi">Compila gli esiti vuoti con quelli consigliati</button></p>
     <table>
       <thead><tr><th>Finanziere</th><th>Ore</th><th>Esito</th><th>Note</th></tr></thead>
       <tbody>
       <% finanzieri.forEach(function(u){ %>
+        <% var c = consigli.get(String(u._id)); %>
         <tr>
           <td><%= u.grado ? u.grado.nome + ' ' : '' %><%= u.cognome %> <%= u.nome %><br><small class="muted"><%= u.matricola || '' %></small></td>
           <td><input type="number" min="0" step="0.5" name="voci[<%= u._id %>][ore]" value="<%= ore[u._id] || 0 %>" style="width:80px"></td>
-          <td><select name="voci[<%= u._id %>][esito]">
+          <td><select name="voci[<%= u._id %>][esito]" data-esito="<%= c ? c.esito : '' %>">
             <option value="">—</option>
             <% ESITI.forEach(function(e){ %><option><%= e %></option><% }) %>
-          </select></td>
+          </select><% if (c) { %><br><small class="muted">Consiglio: <%= c.titolo %></small><% } %></td>
           <td><input name="voci[<%= u._id %>][note]" maxlength="500" style="width:100%;min-width:180px"></td>
         </tr>
       <% }) %>
@@ -31,4 +33,7 @@
   </div>
   <button>Salva gestione</button> <a class="btn sec" href="/gestioni">Annulla</a>
 </form>
+<script>
+document.getElementById('proponi').addEventListener('click',function(){document.querySelectorAll('select[data-esito]').forEach(function(s){if(!s.value&&s.dataset.esito)s.value=s.dataset.esito})});
+</script>
 <%- include('partials/footer') %>

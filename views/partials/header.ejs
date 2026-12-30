@@ -27,6 +27,7 @@
     scale: '<path d="M12 3v18M7 21h10M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/>',
     enter: '<path d="M14 3h6v18h-6M3 12h12M11 8l4 4-4 4"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.500v4l2.500 1.500M9.500 2.500h5M12 2.500V6"/>',
     log: '<path d="M5 4h14M5 9h14M5 14h9M5 19h6"/>',
     users: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.5-3.6 3-5.5 6-5.5s5.5 1.9 6 5.5"/><path d="M16 5.2a3.2 3.2 0 0 1 0 5.6M18.5 14.8c1.4.8 2.2 2.3 2.5 4.2"/>',
     star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.500l6.100-.9z"/>',
@@ -41,6 +42,7 @@
   if (fin && typeof supervisioneUrl !== 'undefined' && supervisioneUrl) gruppi[1].v.push([supervisioneUrl, 'Supervisione allievi', 'form', true]);
   const pers = [];
   if (!fin) pers.push(['/matricole', 'Foglio matricole', 'id'], ['/gestioni', 'Gestioni settimanali', 'week']);
+  if (uff) pers.push(['/ore', 'Portale ore', 'timer']);
   pers.push(['/provvedimenti', fin ? 'I miei provvedimenti' : 'Provvedimenti', 'alert']);
   if (pers.length) gruppi.push({ t: fin ? 'Il mio profilo' : 'Personale', v: pers });
   if (!pre) {

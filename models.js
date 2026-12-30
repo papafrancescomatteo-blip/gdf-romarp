@@ -18,6 +18,7 @@ const User = mongoose.model(
       passwordHash: { type: String, required: true },
       mustChangePassword: { type: Boolean, default: true },
       versioneSessione: { type: Number, default: 0 }, // aumenta a ogni cambio password e chiude le sessioni aperte
+      credenzialiRevocate: { type: Boolean, default: false }, // dopo un licenziamento: la vecchia password non esiste più
       nome: { type: String, trim: true, default: '' },
       cognome: { type: String, trim: true, default: '' },
       ruolo: { type: String, enum: ['finanziere', 'ufficiale', 'prefettura'], default: 'finanziere' },
@@ -100,6 +101,7 @@ const Provvedimento = mongoose.model(
       livello: { type: Number, default: 0 }, // numero dell'avvertimento al momento dell'emissione
       gradoPrima: { type: Schema.Types.ObjectId, ref: 'Grado', default: null },
       gradoDopo: { type: Schema.Types.ObjectId, ref: 'Grado', default: null },
+      settimanaOre: { type: String, default: '' }, // lunedì (AAAA-MM-GG) se nasce da un consiglio del portale ore
       inviatoDiscord: { type: Date, default: null },
       erroreDiscord: { type: String, default: '' },
       attivo: { type: Boolean, default: true },
@@ -131,6 +133,21 @@ const Turno = mongoose.model(
       fine: { type: Date, default: null },
       durataMin: { type: Number, default: 0 },
       chiusoDa: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+      corretto: { type: Boolean, default: false }, // aggiunto o modificato a mano dal portale ore
+    },
+    { timestamps: true }
+  )
+);
+
+// turni tolti da un azzeramento: restano qui per poterli ripristinare
+const Azzeramento = mongoose.model(
+  'Azzeramento',
+  new Schema(
+    {
+      autore: { type: Schema.Types.ObjectId, ref: 'User' },
+      descrizione: { type: String, default: '' },
+      turni: { type: [Schema.Types.Mixed], default: [] },
+      ripristinato: { type: Boolean, default: false },
     },
     { timestamps: true }
   )
@@ -181,4 +198,4 @@ const Ingresso = mongoose.model(
 
 const Contatore = mongoose.model('Contatore', new Schema({ _id: String, n: { type: Number, default: 0 } }));
 
-module.exports = { User, Grado, Link, Gestione, Categoria, Provvedimento, Log, Setting, Turno, Verbale, Contatore, Ingresso, ESITI };
+module.exports = { User, Grado, Link, Gestione, Categoria, Provvedimento, Log, Setting, Turno, Azzeramento, Verbale, Contatore, Ingresso, ESITI };
