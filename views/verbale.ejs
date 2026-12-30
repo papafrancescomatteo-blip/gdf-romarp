@@ -1,10 +1,12 @@
 <%- include('partials/header') %>
 <% const t = v.esito; %>
+<div class="solo-stampa intesta"><b>Guardia di Finanza Roma RP</b>Verbale di contestazione n. <%= v.numero %></div>
 <header class="pagehead">
   <div>
     <h1>Verbale <%= v.numero %></h1>
     <p class="sub"><%= v.agenteNome %></p>
   </div>
+  <button type="button" class="sec" onclick="print()">Stampa o salva PDF</button>
   <a class="btn" href="/sanzioni">Nuovo verbale</a>
 </header>
 
@@ -32,7 +34,9 @@
   <% if (v.descrizione) { %><p style="white-space:pre-line"><strong>Fatti:</strong> <%= v.descrizione %></p><% } %>
 </div>
 
-<div class="card">
+<div class="solo-stampa"><div class="firme"><span>Il trasgressore</span><span>Il verbalizzante</span></div><p>Documento di un server di gioco di ruolo, privo di valore legale.</p></div>
+
+<div class="card no-stampa">
   <h2>Testo da incollare</h2>
   <label for="testo">Pronto per Discord o per il fascicolo</label>
   <textarea id="testo" rows="14" readonly><%= testo %></textarea>
@@ -40,7 +44,7 @@
 </div>
 
 <% if (me.ruolo === 'ufficiale' && !v.annullato) { %>
-<div class="card">
+<div class="card no-stampa">
   <h2>Annulla il verbale</h2>
   <form method="post" action="/verbali/<%= v._id %>/annulla" class="row">
     <input type="hidden" name="_csrf" value="<%= csrf %>">

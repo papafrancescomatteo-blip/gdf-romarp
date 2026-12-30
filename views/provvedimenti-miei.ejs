@@ -1,6 +1,7 @@
 <%- include('partials/header') %>
-<h1>I miei provvedimenti</h1>
-<p class="sub">Avvertimenti e sospensioni a tuo carico.</p>
+<header class="pagehead">
+  <div><h1>I miei provvedimenti</h1><p class="sub">Avvertimenti e sospensioni a tuo carico.</p></div>
+</header>
 <div class="card scroll">
 <% if (!miei.length) { %><p class="muted">Nessun provvedimento.</p><% } else { %>
 <table>

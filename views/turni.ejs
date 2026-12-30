@@ -1,6 +1,7 @@
 <%- include('partials/header') %>
-<h1>Turni di servizio</h1>
-<p class="sub">Chi è in servizio adesso e le ore della settimana in corso (dal <%= d(da) %>).<%= discordOn ? ' Il ruolo Discord è collegato.' : ' Ruolo Discord non configurato.' %></p>
+<header class="pagehead">
+  <div><h1>Turni di servizio</h1><p class="sub">Chi è in servizio adesso e le ore della settimana in corso (dal <%= d(da) %>).<%= discordOn ? ' Il ruolo Discord è collegato.' : ' Ruolo Discord non configurato.' %></p></div>
+</header>
 
 <div class="card scroll">
   <h2>In servizio ora (<%= aperti.length %>)</h2>

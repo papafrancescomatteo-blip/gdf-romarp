@@ -1,31 +1,25 @@
 <%- include('partials/header') %>
 <div class="hero">
   <div class="hero-l">
-    <div class="brand">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5c1.3 3.7 5.6 5.8 5.6 10.9A5.6 5.6 0 0 1 12 18a5.6 5.6 0 0 1-5.6-5.6c0-2.3 1.1-3.9 2.4-5.1.2 1.9 1 3 2.2 3.6C10.3 8.1 10.9 5.2 12 1.5z"/><path d="M12 22.5a3.3 3.3 0 0 0 3.3-3.3c0-1.3-.8-2.1-1.5-2.8.1 1.1-.4 1.8-1.1 2.2-.1-1.3-.6-2.3-1.2-3-1.2 1.1-2.1 2.3-2.1 3.7A3.3 3.3 0 0 0 12 22.5z" opacity=".75"/></svg>
-      <span><strong>Guardia di Finanza</strong><small>Roma RP</small></span>
-    </div>
-    <div>
+    <%- include('partials/fiamma') %>
+    <div class="brand"><span><strong>Guardia di Finanza</strong><small>Roma RP</small></span></div>
+    <div class="testo">
       <h1>Portale del Comando</h1>
-      <p>Turni di servizio, gestioni settimanali, matricole e provvedimenti.</p>
-    </div>
-    <div class="ladder" aria-hidden="true">
-      <img src="/gradi/Ufficiali%20Generali/generale-di-brigata.png" alt="">
-      <img src="/gradi/Ufficiali%20Inferiori/capitano.png" alt="">
-      <img src="/gradi/Sottufficiali/finanziere-scelto.png" alt="">
+      <p>Servizio, verbali, personale e disposizioni del reparto.</p>
     </div>
   </div>
   <div class="hero-r">
     <div class="login">
       <h2>Accedi</h2>
       <p class="sub">Usa le credenziali che ti ha dato il Comando.</p>
-      <% if (flash) { %><div class="flash <%= flash.type || 'ok' %>"><%= flash.text %></div><% } %>
+      <% if (flash) { %><div class="flash <%= flash.type || 'ok' %>" role="status"><%= flash.text %></div><% } %>
       <form method="post" action="/login">
         <input type="hidden" name="_csrf" value="<%= csrf %>">
-        <div class="row"><div><label for="u">Username</label><input id="u" name="username" autocomplete="username" required autofocus></div></div>
+        <div class="row"><div><label for="u">Username</label><input id="u" name="username" autocomplete="username" autocapitalize="none" required autofocus></div></div>
         <div class="row"><div><label for="p">Password</label><input id="p" type="password" name="password" autocomplete="current-password" required></div></div>
-        <button class="btn-big" style="width:100%">Entra</button>
+        <button class="btn-big">Entra</button>
       </form>
+      <p class="nota">Portale di un server di gioco di ruolo, senza legami con la Guardia di Finanza o con altri enti dello Stato. Non usare qui password di altri siti.</p>
     </div>
   </div>
 </div>

@@ -1,6 +1,7 @@
 <%- include('partials/header') %>
-<h1>Nuova gestione settimanale</h1>
-<p class="sub">Le ore sono calcolate dai turni svolti nella settimana. Per ogni finanziere scegli l'esito; le righe senza esito non vengono incluse. Cambiando la data le ore si ricalcolano.</p>
+<header class="pagehead">
+  <div><h1>Nuova gestione settimanale</h1><p class="sub">Le ore sono calcolate dai turni svolti nella settimana. Per ogni finanziere scegli l'esito; le righe senza esito non vengono incluse. Cambiando la data le ore si ricalcolano.</p></div>
+</header>
 <form method="post" action="/gestioni">
   <input type="hidden" name="_csrf" value="<%= csrf %>">
   <div class="card">

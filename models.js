@@ -17,6 +17,7 @@ const User = mongoose.model(
       username: { type: String, unique: true, required: true, lowercase: true, trim: true },
       passwordHash: { type: String, required: true },
       mustChangePassword: { type: Boolean, default: true },
+      versioneSessione: { type: Number, default: 0 }, // aumenta a ogni cambio password e chiude le sessioni aperte
       nome: { type: String, trim: true, default: '' },
       cognome: { type: String, trim: true, default: '' },
       ruolo: { type: String, enum: ['finanziere', 'ufficiale', 'prefettura'], default: 'finanziere' },

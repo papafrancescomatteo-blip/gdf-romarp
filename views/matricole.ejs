@@ -1,13 +1,15 @@
 <%- include('partials/header') %>
-<h1>Foglio matricole</h1>
-<p class="sub"><%= me.ruolo === 'ufficiale' ? 'Modifica matricola e grado di ogni militare.' : 'Consultazione.' %></p>
-<p><a class="btn sec" href="/matricole.csv">Esporta in Excel (CSV)</a></p>
+<header class="pagehead">
+  <div><h1>Foglio matricole</h1><p class="sub"><%= me.ruolo === 'ufficiale' ? 'Modifica matricola e grado di ogni militare.' : 'Consultazione.' %></p></div>
+  <a class="btn sec" href="/matricole.csv">Esporta in Excel (CSV)</a>
+</header>
 <div class="card scroll">
-<table>
+<div class="cerca-tab"><label for="cm">Cerca nel foglio</label><input type="search" id="cm" data-filtra="#tm" placeholder="Nome, matricola o grado"></div>
+<table id="tm">
   <thead><tr><th>Grado</th><th>Cognome e nome</th><% if (me.ruolo !== 'ufficiale') { %><th>Matricola</th><% } %><th>Ruolo</th><% if (me.ruolo === 'ufficiale') { %><th>Modifica</th><% } %></tr></thead>
   <tbody>
   <% utenti.forEach(function(u){ %>
-    <tr>
+    <tr data-cerca="<%= [u.cognome, u.nome, u.cognome, u.matricola, u.grado && u.grado.nome, u.ruolo].filter(Boolean).join(' ') %>">
       <td><div class="grado"><% if (u.grado && u.grado.immagine) { %><img src="<%= u.grado.immagine %>" alt=""><% } %><%= u.grado ? u.grado.nome : '—' %></div></td>
       <td class="nw"><% if (me.ruolo === 'ufficiale') { %><a href="/militare/<%= u._id %>"><%= u.cognome %> <%= u.nome %></a><% } else { %><%= u.cognome %> <%= u.nome %><% } %></td>
       <% if (me.ruolo !== 'ufficiale') { %><td><%= u.matricola || '—' %></td><% } %>

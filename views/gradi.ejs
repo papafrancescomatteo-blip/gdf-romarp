@@ -1,6 +1,7 @@
 <%- include('partials/header') %>
-<h1>Gradi</h1>
-<p class="sub">Per ogni grado puoi indicare l'ID del ruolo Discord: quando un militare viene promosso, degradato o cambia grado, il portale toglie il ruolo vecchio e assegna quello nuovo<%= typeof discordSync !== 'undefined' && discordSync ? '' : ' (serve prima collegare il bot su Render)' %>. Per le spalline: copia le immagini nella cartella <code>public/gradi/</code> del progetto e indica qui il percorso, ad esempio <code>/gradi/finanziere.png</code>. Ordine più alto = grado più alto.</p>
+<header class="pagehead">
+  <div><h1>Gradi</h1><p class="sub">Per ogni grado puoi indicare l'ID del ruolo Discord: quando un militare viene promosso, degradato o cambia grado, il portale toglie il ruolo vecchio e assegna quello nuovo<%= typeof discordSync !== 'undefined' && discordSync ? '' : ' (serve prima collegare il bot su Render)' %>. Per le spalline: copia le immagini nella cartella <code>public/gradi/</code> del progetto e indica qui il percorso, ad esempio <code>/gradi/finanziere.png</code>. Ordine più alto = grado più alto.</p></div>
+</header>
 
 <div class="card">
   <h2>Spalline automatiche</h2>

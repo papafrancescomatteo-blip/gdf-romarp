@@ -1,9 +1,10 @@
 <%- include('partials/header') %>
-<h1>Utenti</h1>
-<p class="sub">Crea gli account del personale. La password temporanea viene mostrata una sola volta e va cambiata al primo accesso.</p>
+<header class="pagehead">
+  <div><h1>Utenti</h1><p class="sub">Crea gli account del personale. La password temporanea viene mostrata una sola volta e va cambiata al primo accesso.</p></div>
+</header>
 
-<div class="card">
-  <h2>Nuovo utente</h2>
+<details class="card"<%= utenti.length < 2 ? ' open' : '' %>>
+  <summary>Crea un nuovo utente</summary>
   <form method="post" action="/utenti">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <div class="row">
@@ -19,45 +20,47 @@
     </div>
     <button>Crea utente</button>
   </form>
-</div>
+</details>
 
 <div class="card scroll">
-<table>
-  <thead><tr><th>Utente</th><th>Grado</th><th>Ruolo</th><th>ID Discord</th><th>Stato</th><th>Azioni</th></tr></thead>
+<div class="cerca-tab"><label for="cu">Cerca un utente</label><input type="search" id="cu" data-filtra="#tu" placeholder="Nome, username, matricola o ruolo"></div>
+<table id="tu">
+  <thead><tr><th>Utente</th><th>Matricola</th><th>Grado</th><th>Accesso</th><th>Discord</th><th>Stato</th><th>Modifiche</th></tr></thead>
   <tbody>
   <% utenti.forEach(function(u){ %>
-    <tr>
+    <tr data-cerca="<%= [u.cognome, u.nome, u.cognome, u.username, u.matricola, u.ruolo, u.grado && u.grado.nome].filter(Boolean).join(' ') %>">
       <td><strong><a href="/militare/<%= u._id %>"><%= u.cognome %> <%= u.nome %></a></strong><br><small class="muted"><%= u.username %></small></td>
+      <td class="nw"><%= u.matricola || '—' %></td>
       <td><%= u.grado ? u.grado.nome : '—' %></td>
+      <td><%= u.ruolo.charAt(0).toUpperCase() + u.ruolo.slice(1) %></td>
+      <td class="nw"><%= u.discordId ? 'Collegato' : 'Non collegato' %></td>
+      <td><span class="tag <%= u.attivo ? 'ok' : '' %>"><%= u.attivo ? 'Attivo' : 'Disattivato' %></span></td>
       <td>
-        <form method="post" action="/utenti/<%= u._id %>/ruolo" class="inline">
-          <input type="hidden" name="_csrf" value="<%= csrf %>">
-          <select name="ruolo" onchange="this.form.submit()">
-            <% ['finanziere','ufficiale','prefettura'].forEach(function(r){ %><option <%= u.ruolo === r ? 'selected' : '' %>><%= r %></option><% }) %>
-          </select>
-        </form>
-      </td>
-      <td>
-        <form method="post" action="/utenti/<%= u._id %>/discord" class="inline">
-          <input type="hidden" name="_csrf" value="<%= csrf %>">
-          <input name="discordId" value="<%= u.discordId %>" placeholder="non collegato" inputmode="numeric" style="width:170px">
-          <button class="sec">Salva</button>
-        </form>
-        <% if (u.discordId) { %><form method="post" action="/utenti/<%= u._id %>/sync" class="inline"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="sec" title="Allinea i ruoli Discord di questo utente">Sincronizza ruoli</button></form><% } %>
-      </td>
-      <td><%= u.attivo ? 'Attivo' : 'Disattivato' %></td>
-      <td>
-        <form method="post" action="/utenti/<%= u._id %>/reset" class="inline" onsubmit="return confirm('Reimpostare la password?')">
-          <input type="hidden" name="_csrf" value="<%= csrf %>"><button class="sec">Reset password</button>
-        </form>
-        <form method="post" action="/utenti/<%= u._id %>/attivo" class="inline">
-          <input type="hidden" name="_csrf" value="<%= csrf %>"><button class="sec"><%= u.attivo ? 'Disattiva' : 'Riattiva' %></button>
-        </form>
-        <% if (String(u._id) !== String(me._id)) { %>
-        <form method="post" action="/utenti/<%= u._id %>/elimina" class="inline" onsubmit="var c=prompt('Eliminazione DEFINITIVA di <%= u.username %>: turni, provvedimenti e voci nelle gestioni vengono cancellati.\nPer confermare scrivi lo username: <%= u.username %>');if(c===null)return false;this.conferma.value=c;return true;">
-          <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="conferma" value=""><button class="danger">Elimina</button>
-        </form>
-        <% } %>
+        <details>
+          <summary>Gestisci</summary>
+          <div class="gest-box">
+            <form method="post" action="/utenti/<%= u._id %>/ruolo" class="row">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <div><label for="r<%= u._id %>">Accesso al portale</label><select id="r<%= u._id %>" name="ruolo">
+                <% ['finanziere','ufficiale','prefettura'].forEach(function(r){ %><option <%= u.ruolo === r ? 'selected' : '' %>><%= r %></option><% }) %>
+              </select></div>
+              <button class="sec">Salva</button>
+            </form>
+            <form method="post" action="/utenti/<%= u._id %>/discord" class="row">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <div><label for="d<%= u._id %>">ID Discord</label><input id="d<%= u._id %>" name="discordId" value="<%= u.discordId %>" placeholder="non collegato" inputmode="numeric"></div>
+              <button class="sec">Salva</button>
+            </form>
+            <div class="gest">
+              <% if (u.discordId) { %><form method="post" action="/utenti/<%= u._id %>/sync"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="sec">Sincronizza ruoli</button></form><% } %>
+              <form method="post" action="/utenti/<%= u._id %>/reset" onsubmit="return confirm('Reimpostare la password? Chi è già entrato con questo account verrà disconnesso.')"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="sec">Reimposta password</button></form>
+              <% if (String(u._id) !== String(me._id)) { %>
+              <form method="post" action="/utenti/<%= u._id %>/attivo"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="sec"><%= u.attivo ? 'Disattiva' : 'Riattiva' %></button></form>
+              <form method="post" action="/utenti/<%= u._id %>/elimina" data-elimina="<%= u.username %>"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="conferma" value=""><button class="danger">Elimina</button></form>
+              <% } %>
+            </div>
+          </div>
+        </details>
       </td>
     </tr>
   <% }) %>

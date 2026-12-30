@@ -9,11 +9,14 @@
   <% } %>
 </header>
 
+<% if (esterno) { %>
+<div class="flash <%= esterno.errore ? 'err' : 'ok' %>">Bot sull'hosting acceso, ultimo controllo: <%= dt(esterno.ultimo) %>.<%= esterno.errore ? ' ' + esterno.errore : '' %></div>
+<% } %>
 <% if (!attivo) { %>
-<div class="flash err">Bot non collegato: su Render imposta DISCORD_BOT_TOKEN e DISCORD_GUILD_ID.</div>
-<% } else if (stato.errore) { %>
+<div class="flash err">Il sito non è collegato a Discord: non puoi approvare gli ingressi, inviare le gestioni o aggiornare i ruoli. Su Render imposta DISCORD_BOT_TOKEN e DISCORD_GUILD_ID.</div>
+<% } else if (!esterno && stato.errore) { %>
 <div class="flash err"><%= stato.errore %></div>
-<% } else if (stato.ultimo) { %>
+<% } else if (!esterno && stato.ultimo) { %>
 <div class="flash ok">Bot collegato. I nuovi ingressi vengono controllati ogni minuto.</div>
 <% } %>
 

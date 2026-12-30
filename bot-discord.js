@@ -219,6 +219,7 @@ module.exports = function creaBot() {
     const pwd = tempPassword();
     u.passwordHash = await bcrypt.hash(pwd, 10);
     u.mustChangePassword = true;
+    u.versioneSessione = (u.versioneSessione || 0) + 1;
     await u.save();
     i.dmInviato = await inviaCredenziali(u, pwd).catch(() => false);
     await i.save();

@@ -23,15 +23,28 @@ const app = express();
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 app.set('trust proxy', 1);
+app.set('x-powered-by', false);
 app.locals.me = null;
 app.locals.flash = null;
 app.locals.csrf = '';
 app.locals.path = '';
 app.locals.ESITI = ESITI;
-app.locals.d = (x) => (x ? new Date(x).toLocaleDateString('it-IT') : '—');
-app.locals.dt = (x) => (x ? new Date(x).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : '—');
+app.locals.d = (x) => (x ? new Date(x).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' }) : '—');
+app.locals.dt = (x) => (x ? new Date(x).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Rome' }) : '—');
 app.locals.fmtMin = (m) => `${Math.floor((m || 0) / 60)}h ${String((m || 0) % 60).padStart(2, '0')}m`;
 app.locals.nomeCompleto = (u) => (u ? `${u.nome} ${u.cognome}`.trim() || u.username : '—');
+
+// protezioni del browser: niente pagine del portale dentro altri siti, moduli solo verso il portale
+app.use((req, res, next) => {
+  res.set({
+    'Content-Security-Policy': "frame-ancestors 'none'; form-action 'self'; base-uri 'self'; object-src 'none'",
+    'X-Frame-Options': 'DENY',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'same-origin',
+    ...(process.env.NODE_ENV === 'production' ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}),
+  });
+  next();
+});
 
 app.use(express.urlencoded({ extended: true, limit: '200kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
@@ -63,9 +76,10 @@ app.use(
     res.locals.me = null;
     if (req.session.uid) {
       const u = await User.findById(req.session.uid).populate('grado');
-      if (u && u.attivo) {
+      if (u && u.attivo && (req.session.versione || 0) === (u.versioneSessione || 0)) {
         req.user = u;
         res.locals.me = u;
+        res.set({ 'Cache-Control': 'no-store' });
       } else {
         req.session.uid = null;
       }
@@ -229,7 +243,22 @@ async function syncSpalline(creaMancanti = false) {
 const bot = creaBot();
 
 // ---------- login ----------
+// errori consecutivi: 6 dallo stesso indirizzo o 10 sullo stesso account bloccano per 5 minuti
 const tentativi = new Map();
+const BLOCCO = 5 * 60 * 1000;
+const bloccato = (k) => (tentativi.get(k)?.until || 0) > Date.now();
+const segnaErrore = (k, max) => {
+  const ora = Date.now();
+  if (tentativi.size > 5000) for (const [x, v] of tentativi) if (ora - v.ultimo > BLOCCO) tentativi.delete(x);
+  const t = tentativi.get(k) || { n: 0, until: 0 };
+  t.n += 1;
+  t.ultimo = ora;
+  if (t.n >= max) {
+    t.until = ora + BLOCCO;
+    t.n = 0;
+  }
+  tentativi.set(k, t);
+};
 app.get('/login', (req, res) => {
   if (req.user) return res.redirect('/');
   res.render('login', { title: 'Accesso' });
@@ -238,28 +267,25 @@ app.get('/login', (req, res) => {
 app.post(
   '/login',
   ah(async (req, res) => {
-    const ip = req.ip;
-    const t = tentativi.get(ip) || { n: 0, until: 0 };
-    if (t.until > Date.now()) {
+    const username = String(req.body.username || '').toLowerCase().trim().slice(0, 60);
+    const chiavi = ['ip:' + req.ip, 'account:' + username];
+    if (chiavi.some(bloccato)) {
       flash(req, 'Troppi tentativi. Riprova tra qualche minuto.', 'err');
       return res.redirect('/login');
     }
-    const u = await User.findOne({ username: String(req.body.username || '').toLowerCase().trim() });
+    const u = await User.findOne({ username });
     const ok = u && u.attivo && (await bcrypt.compare(String(req.body.password || ''), u.passwordHash));
     if (!ok) {
-      t.n += 1;
-      if (t.n >= 6) {
-        t.until = Date.now() + 5 * 60 * 1000;
-        t.n = 0;
-      }
-      tentativi.set(ip, t);
+      segnaErrore(chiavi[0], 6);
+      segnaErrore(chiavi[1], 10);
       flash(req, 'Credenziali non valide.', 'err');
       return res.redirect('/login');
     }
-    tentativi.delete(ip);
+    chiavi.forEach((k) => tentativi.delete(k));
     req.session.regenerate((err) => {
       if (err) throw err;
       req.session.uid = String(u._id);
+      req.session.versione = u.versioneSessione || 0;
       req.session.csrf = crypto.randomBytes(24).toString('hex');
       res.redirect('/');
     });
@@ -286,7 +312,9 @@ app.post(
     }
     req.user.passwordHash = await bcrypt.hash(nuova, 10);
     req.user.mustChangePassword = false;
+    req.user.versioneSessione = (req.user.versioneSessione || 0) + 1;
     await req.user.save();
+    req.session.versione = req.user.versioneSessione;
     flash(req, 'Password aggiornata.');
     res.redirect('/');
   })
@@ -321,6 +349,8 @@ app.get(
       data.inServizio = await Turno.countDocuments({ fine: null });
       data.ultimaGestione = await Gestione.findOne().sort({ settimana: -1 });
       data.mancanti = [];
+      const collegati = new Set((await User.find({ discordId: { $ne: '' } })).map((x) => x.discordId));
+      data.nIngressi = (await Ingresso.find({ stato: 'attesa' })).filter((i) => !collegati.has(i.discordId)).length;
       data.logs = await Log.find().sort({ createdAt: -1 }).limit(6).populate('autore bersaglio');
       // finanzieri senza gestione nell'ultima settimana registrata
       if (data.ultimaGestione) {
@@ -982,6 +1012,7 @@ app.post(
     const pwd = tempPassword();
     u.passwordHash = await bcrypt.hash(pwd, 10);
     u.mustChangePassword = true;
+    u.versioneSessione = (u.versioneSessione || 0) + 1;
     await u.save();
     await log(req, 'password_reimpostata', `Reimpostata password di ${u.username}`, u._id);
     flash(req, `Nuova password temporanea per ${u.username}: ${pwd}`);
@@ -1081,7 +1112,8 @@ app.get(
     res.render('ingressi', {
       title: 'Ingressi Discord',
       attivo: bot.attivo(),
-      stato: (await bot.esterno()) || bot.stato,
+      stato: bot.stato,
+      esterno: await bot.esterno(),
       attesa: tutti.filter((i) => i.stato === 'attesa' && !collegati.has(i.discordId)),
       falliti: tutti.filter((i) => i.stato === 'creato' && i.dmInviato === false && collegati.has(i.discordId)),
       ignorati: tutti.filter((i) => i.stato === 'ignorato' && !collegati.has(i.discordId)),
