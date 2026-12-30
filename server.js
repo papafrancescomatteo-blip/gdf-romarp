@@ -320,6 +320,91 @@ app.post(
   })
 );
 
+// ---------- PIN delle pagine riservate ----------
+// Il PIN sta cifrato nel database e si sceglie dal sito. PIN_RISERVATO su Render, se presente, lo sostituisce (utile se viene dimenticato).
+const PAGINE_PIN = ['/gradi', '/logs', '/impostazioni'];
+const PIN_DURATA = 30 * 60 * 1000;
+const pinValido = (x) => /^\d{4,8}$/.test(x);
+const pinHash = () => getSetting('pinRiservato');
+const segnoPin = (hash) => crypto.createHash('sha256').update(process.env.PIN_RISERVATO || hash).digest('hex');
+const sbloccaPin = (req, hash) => {
+  req.session.pin = { fino: Date.now() + PIN_DURATA, segno: segnoPin(hash) };
+};
+
+app.use(
+  ah(async (req, res, next) => {
+    // le rotte di Express non distinguono maiuscole e minuscole: il controllo nemmeno
+    const p = req.path.toLowerCase();
+    const pagina = PAGINE_PIN.find((x) => p === x || p.startsWith(x + '/'));
+    // chi non è un ufficiale viene fermato dai controlli delle singole pagine
+    if (!pagina || !req.user || req.user.ruolo !== 'ufficiale' || req.user.mustChangePassword) return next();
+    const hash = await pinHash();
+    const s = req.session.pin;
+    if ((hash || process.env.PIN_RISERVATO) && s && s.fino > Date.now() && s.segno === segnoPin(hash)) {
+      sbloccaPin(req, hash);
+      return next();
+    }
+    if (req.method !== 'GET') {
+      flash(req, 'Il PIN è scaduto: inseriscilo e ripeti la modifica.', 'err');
+      return res.redirect(pagina);
+    }
+    res.render('pin', { title: 'PIN', nuovo: !hash && !process.env.PIN_RISERVATO, torna: pagina });
+  })
+);
+
+app.post(
+  '/pin',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    const torna = PAGINE_PIN.includes(req.body.torna) ? req.body.torna : '/impostazioni';
+    const pin = String(req.body.pin || '').trim();
+    const hash = await pinHash();
+    if (!hash && !process.env.PIN_RISERVATO) {
+      if (!pinValido(pin) || pin !== String(req.body.conferma || '').trim()) {
+        flash(req, 'Il PIN deve avere da 4 a 8 cifre e coincidere con la conferma.', 'err');
+        return res.redirect(torna);
+      }
+      const nuovo = await bcrypt.hash(pin, 10);
+      await setSetting('pinRiservato', nuovo);
+      await log(req, 'pin_modificato', 'Impostato il PIN delle pagine riservate');
+      sbloccaPin(req, nuovo);
+      return res.redirect(torna);
+    }
+    const chiave = 'pin:' + req.user._id;
+    if (bloccato(chiave)) {
+      flash(req, 'Troppi PIN errati. Riprova tra 5 minuti.', 'err');
+      return res.redirect(torna);
+    }
+    if (process.env.PIN_RISERVATO ? pin !== process.env.PIN_RISERVATO.trim() : !(await bcrypt.compare(pin, hash))) {
+      segnaErrore(chiave, 5);
+      if (bloccato(chiave)) await log(req, 'pin_errato', '5 PIN errati di fila: accesso alle pagine riservate bloccato per 5 minuti');
+      flash(req, 'PIN non corretto.', 'err');
+      return res.redirect(torna);
+    }
+    tentativi.delete(chiave);
+    sbloccaPin(req, hash);
+    res.redirect(torna);
+  })
+);
+
+app.post(
+  '/impostazioni/pin',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    const pin = String(req.body.pin || '').trim();
+    if (process.env.PIN_RISERVATO) flash(req, 'Il PIN è fissato su Render con PIN_RISERVATO: cambialo lì.', 'err');
+    else if (!pinValido(pin) || pin !== String(req.body.conferma || '').trim()) flash(req, 'Il PIN deve avere da 4 a 8 cifre e coincidere con la conferma.', 'err');
+    else {
+      const nuovo = await bcrypt.hash(pin, 10);
+      await setSetting('pinRiservato', nuovo);
+      await log(req, 'pin_modificato', 'Cambiato il PIN delle pagine riservate');
+      sbloccaPin(req, nuovo);
+      flash(req, 'PIN cambiato. Gli altri ufficiali dovranno inserire quello nuovo.');
+    }
+    res.redirect('/impostazioni');
+  })
+);
+
 // ---------- home ----------
 app.get(
   '/',
@@ -697,7 +782,7 @@ app.post(
       tipo: cat.tipo,
       motivo: motivo.trim().slice(0, 1000) + extra,
       emessoDa: req.user._id,
-      attivo: ['avvertimento', 'sospensione', 'restrizione'].includes(cat.tipo),
+      attivo: ['avvertimento', 'sospensione', 'restrizione', 'reparto'].includes(cat.tipo),
       dataScadenza: dataScadenza ? new Date(dataScadenza) : null,
     });
     await log(req, 'provvedimento_applicato', `${cat.nome} a ${nomeU(u)}: ${motivo.trim().slice(0, 200)}${extra}`, u._id);
@@ -1351,7 +1436,7 @@ app.post(
   need('ufficiale'),
   ah(async (req, res) => {
     const { nome, tipo } = req.body;
-    if (!nome || !['avvertimento', 'sospensione', 'altro'].includes(tipo)) {
+    if (!nome || !['avvertimento', 'sospensione', 'restrizione', 'reparto', 'altro'].includes(tipo)) {
       flash(req, 'Indica nome e tipo.', 'err');
       return res.redirect('/impostazioni');
     }
@@ -1408,6 +1493,7 @@ async function seed() {
     ['Inattività Concordata', 'altro'],
     ['Avvertimento', 'avvertimento'],
     ['Sospensione dalla Guida', 'restrizione'],
+    ['Sospensione da un Reparto', 'reparto'],
     ['Sospensione', 'sospensione'],
     ['Avvertimento+Messaggio DM', 'avvertimento'],
     ['Sospensione dal Serv. + Avv.', 'sospensione'],

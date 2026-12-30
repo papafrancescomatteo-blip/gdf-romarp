@@ -26,8 +26,20 @@ const prossimaMatricola = async () => {
 // sospensione, restrizione) e da Gradi (un ruolo per grado). Il ruolo "In servizio" resta gestito dai turni.
 const discordBase = () => !!(process.env.DISCORD_BOT_TOKEN && process.env.DISCORD_GUILD_ID);
 const isRoleId = (x) => /^\d{17,20}$/.test(x || '');
-const RUOLI_KEYS = { roleBase: 'Ruolo base', roleAvvertimento: 'Avvertimento', roleSospensione: 'Sospensione', roleRestrizione: 'Restrizione' };
-const TIPO_KEY = { avvertimento: 'roleAvvertimento', sospensione: 'roleSospensione', restrizione: 'roleRestrizione' };
+const RUOLI_KEYS = {
+  roleBase: 'Ruolo base',
+  roleAvvertimento: '1° avvertimento',
+  roleAvvertimento2: '2° avvertimento',
+  roleAvvertimento3: '3° avvertimento',
+  roleAvvertimento4: '4° avvertimento',
+  roleSospensione: 'Sospensione dal servizio',
+  roleRestrizione: 'Sospensione dalla guida',
+  roleReparto: 'Sospensione da un reparto',
+};
+const AVVERTIMENTI = ['roleAvvertimento', 'roleAvvertimento2', 'roleAvvertimento3', 'roleAvvertimento4'];
+const TIPO_KEY = { sospensione: 'roleSospensione', restrizione: 'roleRestrizione', reparto: 'roleReparto' };
+// vale come avvertimento anche una sospensione che lo comprende, es. "Sospensione dal Serv. + Avv."
+const contaAvvertimento = (p) => p.tipo === 'avvertimento' || (p.tipo === 'sospensione' && /\bavv/i.test(p.categoria));
 async function ruoliCfg() {
   const out = {};
   for (const k of Object.keys(RUOLI_KEYS)) out[k] = await getSetting(k);
@@ -63,11 +75,16 @@ async function syncRuoli(userOrId) {
       if (g && isRoleId(g.discordRoleId)) voluti.add(g.discordRoleId);
       if (g && isRoleId(g.discordSezioneId)) voluti.add(g.discordSezioneId);
       const att = await Provvedimento.find({ utente: u._id, attivo: true });
+      let avvertimenti = 0;
       for (const p of att) {
         if (p.dataScadenza && p.dataScadenza < new Date()) continue;
+        if (contaAvvertimento(p)) avvertimenti += 1;
         const k = TIPO_KEY[p.tipo];
         if (k && isRoleId(cfg[k])) voluti.add(cfg[k]);
       }
+      // un solo ruolo, quello del numero raggiunto; se manca il suo ID vale il livello più alto configurato sotto
+      const livello = AVVERTIMENTI.slice(0, avvertimenti).filter((x) => isRoleId(cfg[x])).pop();
+      if (livello) voluti.add(cfg[livello]);
     }
     const rm = await discordFetch('GET', `members/${u.discordId}`);
     if (!rm.ok) return { ok: false, motivo: rm.status === 404 ? 'utente non presente nel server Discord' : `Discord ha risposto ${rm.status}` };

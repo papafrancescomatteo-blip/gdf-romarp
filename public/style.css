@@ -124,6 +124,10 @@ button:disabled,button:disabled:hover{opacity:.5;cursor:not-allowed}
 .btn-big.btn-stop{background:#fff;border-color:var(--verde);color:var(--verde)}
 .btn-big.btn-stop:hover{background:var(--verde);border-color:var(--verde);color:#fff}
 .inline{display:inline}
+.gruppo{border:0;border-top:1px solid var(--filo-2);margin:0 0 8px;padding:16px 0 0;min-width:0}
+.gruppo legend{float:left;width:100%;padding:0;margin:0 0 6px;font-weight:600;font-size:1.1rem}
+.gruppo legend+*{clear:both}
+.gruppo p{margin:0 0 12px;max-width:80ch}
 .cerca-tab{max-width:380px;margin-bottom:16px}
 .cerca-tab input{width:100%}
 
@@ -135,7 +139,7 @@ button:disabled,button:disabled:hover{opacity:.5;cursor:not-allowed}
 .tag.ok,.tag.promozione,.tag.merito{background:var(--ok-bg);color:var(--ok)}
 .tag.avvertimento{background:var(--warn-bg);color:var(--warn)}
 .tag.sospensione,.tag.licenziamento,.tag.degradazione{background:var(--err-bg);color:var(--err)}
-.tag.restrizione{background:#fbe5d2;color:#83400f}
+.tag.restrizione,.tag.reparto{background:#fbe5d2;color:#83400f}
 .muted{color:var(--grigio)}
 .link-item{display:flex;justify-content:space-between;gap:12px 20px;flex-wrap:wrap;align-items:center;padding:12px 0;border-top:1px solid var(--filo-2)}
 summary{cursor:pointer;color:var(--verde-2);font-weight:600}

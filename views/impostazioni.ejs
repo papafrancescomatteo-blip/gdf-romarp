@@ -19,14 +19,21 @@
   <p class="sub">Il portale tiene allineati i ruoli del server: il ruolo del grado (si imposta in <a href="/gradi">Gradi</a>), il ruolo base dei finanzieri e quelli dei provvedimenti. Cambiano da soli a ogni promozione, degradazione, provvedimento, revoca o scadenza. Incolla qui gli ID dei ruoli (su Discord: Impostazioni server → Ruoli → tasto destro → Copia ID, con la modalità sviluppatore attiva). Lascia vuoto per non gestire quel ruolo.</p>
   <form method="post" action="/impostazioni/ruoli">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
-    <div class="row">
-      <div><label>Ruolo base (finanzieri e ufficiali in organico)</label><input name="roleBase" value="<%= ruoli.roleBase %>" inputmode="numeric"></div>
-      <div><label>Avvertimento</label><input name="roleAvvertimento" value="<%= ruoli.roleAvvertimento %>" inputmode="numeric"></div>
-    </div>
-    <div class="row">
-      <div><label>Sospensione</label><input name="roleSospensione" value="<%= ruoli.roleSospensione %>" inputmode="numeric"></div>
-      <div><label>Restrizione</label><input name="roleRestrizione" value="<%= ruoli.roleRestrizione %>" inputmode="numeric"></div>
-    </div>
+    <% const campo = function(k, etichetta){ return { k: k, t: etichetta || ruoliKeys[k] }; };
+       const gruppiRuoli = [
+         { t: 'Organico', v: [campo('roleBase', 'Ruolo base (finanzieri e ufficiali)')] },
+         { t: 'Avvertimenti', s: 'Il portale conta gli avvertimenti attivi e assegna solo il ruolo del numero raggiunto: al 2° toglie il 1° e mette il 2°. Quando un avvertimento viene chiuso o scade, torna indietro da solo. Dal 4° in poi resta il 4°.', v: ['roleAvvertimento', 'roleAvvertimento2', 'roleAvvertimento3', 'roleAvvertimento4'].map(function(k){ return campo(k); }) },
+         { t: 'Sospensioni', s: 'Sono indipendenti e possono valere insieme. Solo quella dal servizio impedisce di iniziare un turno. Per il reparto, scrivi quale nel motivo del provvedimento.', v: ['roleSospensione', 'roleRestrizione', 'roleReparto'].map(function(k){ return campo(k); }) }
+       ]; %>
+    <% gruppiRuoli.forEach(function(g){ %>
+    <fieldset class="gruppo">
+      <legend><%= g.t %></legend>
+      <% if (g.s) { %><p class="muted"><%= g.s %></p><% } %>
+      <div class="row">
+        <% g.v.forEach(function(c){ %><div><label for="<%= c.k %>"><%= c.t %></label><input id="<%= c.k %>" name="<%= c.k %>" value="<%= ruoli[c.k] %>" inputmode="numeric" placeholder="ID del ruolo"></div><% }) %>
+      </div>
+    </fieldset>
+    <% }) %>
     <button>Salva ruoli</button>
   </form>
   <form method="post" action="/impostazioni/discord/sync" onsubmit="return confirm('Allineare i ruoli Discord di tutti gli utenti con un ID collegato?')" style="margin-top:12px">
@@ -47,10 +54,23 @@
 </div>
 
 <div class="card">
+  <h2>PIN delle pagine riservate</h2>
+  <p class="sub">Protegge Gradi e spalline, Registro attività e Impostazioni. È uno solo per tutti gli ufficiali.</p>
+  <form method="post" action="/impostazioni/pin" style="margin-top:14px">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="row">
+      <div><label for="np">Nuovo PIN (da 4 a 8 cifre)</label><input type="password" id="np" name="pin" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="off" required></div>
+      <div><label for="nc">Ripeti il nuovo PIN</label><input type="password" id="nc" name="conferma" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="off" required></div>
+    </div>
+    <button>Cambia PIN</button>
+  </form>
+</div>
+
+<div class="card">
   <h2>Categorie di provvedimento</h2>
   <% categorie.forEach(function(c){ %>
     <div class="link-item">
-      <div><span class="tag <%= c.tipo %>"><%= c.tipo %></span> <%= c.nome %></div>
+      <div><span class="tag <%= c.tipo %>"><%= { restrizione: 'guida', reparto: 'reparto' }[c.tipo] || c.tipo %></span> <%= c.nome %></div>
       <form method="post" action="/impostazioni/categorie/<%= c._id %>/elimina" onsubmit="return confirm('Eliminare la categoria?')">
         <input type="hidden" name="_csrf" value="<%= csrf %>"><button class="danger">Elimina</button>
       </form>
@@ -60,7 +80,7 @@
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <div class="row">
       <div><label>Nome categoria</label><input name="nome" required></div>
-      <div style="max-width:220px"><label>Tipo</label><select name="tipo"><option value="avvertimento">Avvertimento</option><option value="sospensione">Sospensione</option><option value="altro">Altro</option></select></div>
+      <div style="max-width:220px"><label>Tipo</label><select name="tipo"><option value="avvertimento">Avvertimento</option><option value="sospensione">Sospensione dal servizio</option><option value="restrizione">Sospensione dalla guida</option><option value="reparto">Sospensione da un reparto</option><option value="altro">Altro</option></select></div>
     </div>
     <button>Aggiungi categoria</button>
   </form>

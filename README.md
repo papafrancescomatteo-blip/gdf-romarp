@@ -45,6 +45,9 @@ Metti le immagini in `public/gradi/` (vanno committate su GitHub: il disco di Re
 - I codici stanno in `dati/codici.json`: per cambiare un importo si modifica lì. Codice della Strada dall'Allegato A della delibera SCS, Codice Penale dal foglio di Roma RP.
 - Regole in `public/calcolo-sanzioni.js`, solo per il Codice della Strada: +25% tra le 22:00 e le 07:00, massimo edittale se la stessa persona ha già la stessa violazione negli ultimi 24 mesi, scatti per km/h, +50% del danno (da € 4.001) per SCS-005. Il server rifà sempre il calcolo prima di salvare.
 
+## PIN delle pagine riservate
+Gradi, Registro attività e Impostazioni chiedono un PIN unico per tutti gli ufficiali. Lo sceglie il primo ufficiale che apre una di queste pagine e si cambia da Impostazioni. È salvato cifrato nel database: non scriverlo mai nel codice. Se viene dimenticato, imposta `PIN_RISERVATO` su Render.
+
 ## Bot Discord
 Servono `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` e l'interruttore **Server Members Intent** attivo (Developer Portal → Bot). Il bot è in `bot-discord.js` e usa l'API REST.
 - **Bot separato** (`bot.js`): si carica su un hosting insieme a `bot-discord.js`, `comune.js`, `models.js` e `dati/ruoli-discord.json`. Finché è acceso, il sito smette di controllare gli ingressi; se si spegne, riprende il sito.
@@ -56,6 +59,6 @@ Servono `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` e l'interruttore **Server Member
 ## Ruoli Discord automatici
 Servono `DISCORD_BOT_TOKEN` e `DISCORD_GUILD_ID` (il ruolo "In servizio" usa anche `DISCORD_ROLE_SERVIZIO`).
 - **Gradi**: per ogni grado si indica l'ID del ruolo Discord. Promozioni, degradazioni e cambi di grado dalle Matricole tolgono il ruolo vecchio e danno quello nuovo.
-- **Impostazioni → Ruoli Discord automatici**: ruolo base (finanzieri/ufficiali in organico), avvertimento, sospensione, restrizione. Il ruolo del provvedimento si dà all'applicazione e si toglie alla revoca o alla scadenza (controllo ogni 10 minuti). Un licenziamento o la disattivazione dell'utente tolgono tutti i ruoli gestiti.
+- **Impostazioni → Ruoli Discord automatici**: ruolo base (finanzieri/ufficiali in organico), 4 livelli di avvertimento (si assegna solo quello del numero di avvertimenti attivi), sospensione dal servizio, dalla guida e da un reparto. Il ruolo del provvedimento si dà all'applicazione e si toglie alla revoca o alla scadenza (controllo ogni 10 minuti). Un licenziamento o la disattivazione dell'utente tolgono tutti i ruoli gestiti.
 - Il portale cambia solo i ruoli che gestisce: gli altri ruoli dell'utente restano intatti. Il ruolo del bot deve stare sopra a quelli da assegnare.
 - Pulsanti "Sincronizza ruoli" nella pagina Utenti e nel fascicolo, e "Sincronizza ora tutti" in Impostazioni.

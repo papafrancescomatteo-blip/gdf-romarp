@@ -81,7 +81,7 @@ const Categoria = mongoose.model(
   'Categoria',
   new Schema({
     nome: { type: String, required: true, trim: true },
-    tipo: { type: String, enum: ['avvertimento', 'sospensione', 'restrizione', 'promozione', 'merito', 'degradazione', 'licenziamento', 'altro'], default: 'avvertimento' },
+    tipo: { type: String, enum: ['avvertimento', 'sospensione', 'restrizione', 'reparto', 'promozione', 'merito', 'degradazione', 'licenziamento', 'altro'], default: 'avvertimento' },
   })
 );
 
@@ -91,7 +91,7 @@ const Provvedimento = mongoose.model(
     {
       utente: { type: Schema.Types.ObjectId, ref: 'User', required: true },
       categoria: { type: String, required: true },
-      tipo: { type: String, enum: ['avvertimento', 'sospensione', 'restrizione', 'promozione', 'merito', 'degradazione', 'licenziamento', 'altro'], default: 'avvertimento' },
+      tipo: { type: String, enum: ['avvertimento', 'sospensione', 'restrizione', 'reparto', 'promozione', 'merito', 'degradazione', 'licenziamento', 'altro'], default: 'avvertimento' },
       motivo: { type: String, default: '' },
       emessoDa: { type: Schema.Types.ObjectId, ref: 'User' },
       dataScadenza: { type: Date, default: null },
