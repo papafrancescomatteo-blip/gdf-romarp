@@ -1314,7 +1314,7 @@ async function quadroOre(da) {
         inCorso: settimana === isoDay(lunedi()),
         // sospensione che copre almeno una parte della settimana
         sospeso: p.some((x) => x.tipo === 'sospensione' && x.createdAt < a && (validi.includes(x) || (x.attivo ? x.dataScadenza : x.updatedAt) > da)),
-        giustificato: voce?.esito === 'Assente giustificato',
+        giustificato: ['Assente giustificato', 'Inattività Concordata'].includes(voce?.esito),
         nuovo: u.createdAt >= da,
         azzerate: azzerati.has(id),
         oreGestione: voce ? voce.ore : 0,
