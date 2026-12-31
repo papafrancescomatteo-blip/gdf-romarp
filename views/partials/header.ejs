@@ -52,7 +52,7 @@
     gruppi.push({ t: 'Servizio', v: serv });
   }
   if (uff) {
-    gruppi.push({ t: 'Amministrazione', v: [['/utenti', 'Utenti e accessi', 'users'], ['/ingressi', 'Ingressi Discord', 'enter'], ['/roblox/verifiche', 'Verifiche Roblox', 'id'], ['/gradi', 'Gradi e spalline', 'star'], ['/logs', 'Registro attività', 'log'], ['/impostazioni', 'Impostazioni', 'gear']] });
+    gruppi.push({ t: 'Amministrazione', v: [['/utenti', 'Utenti e accessi', 'users'], ['/ingressi', 'Ingressi Discord', 'enter'], ['/accessi-prefettura', 'Accessi Prefettura', 'enter'], ['/roblox/verifiche', 'Verifiche Roblox', 'id'], ['/gradi', 'Gradi e spalline', 'star'], ['/logs', 'Registro attività', 'log'], ['/impostazioni', 'Impostazioni', 'gear']] });
   }
   const ordine = ['', 'Servizio', 'Personale', 'Il mio profilo', 'Documenti', 'Amministrazione'];
   gruppi.sort((a, b) => ordine.indexOf(a.t) - ordine.indexOf(b.t));

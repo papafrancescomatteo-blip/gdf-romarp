@@ -48,6 +48,9 @@ Metti le immagini in `public/gradi/` (vanno committate su GitHub: il disco di Re
 ## Schede dei provvedimenti
 Ogni provvedimento registrato pubblica una scheda su Discord con il ping della persona (canale in Impostazioni, altrimenti quello delle gestioni). Avvertimenti e sospensioni dati a mano su Discord vengono importati nello storico, così il conteggio continua dal numero giusto.
 
+## Accessi della Prefettura
+In **Accessi Prefettura** gli ufficiali vedono chi ha il ruolo Prefettura su Discord (`ruoloPrefettura` in `dati/ruoli-discord.json`, usato solo in lettura). Account e credenziali partono solo premendo il pulsante della singola persona.
+
 ## Tessera e verifica Roblox
 Al primo accesso finanzieri e ufficiali indicano il proprio account Roblox: il sito scarica la foto dell'avatar e la mette sulla tessera in home e nel fascicolo. Un ufficiale conferma in **Verifiche Roblox** (gli ufficiali valgono subito). Il blocco si toglie da Impostazioni, che resta raggiungibile dagli ufficiali anche se Roblox non risponde. Il codice sta in `roblox.js` e usa solo dati pubblici.
 
