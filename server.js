@@ -9,7 +9,7 @@ const MongoStore = require('connect-mongo');
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const { User, Grado, Link, Gestione, Categoria, Provvedimento, Log, Setting, Turno, Azzeramento, Verbale, Modulo, Contatore, Ingresso, ESITI } = require('./models');
-const { MODULI, valore, leggi, ruoliPing, decidi } = require('./moduli');
+const { MODULI, puoSupervisionare, valore, leggi, ruoliPing, decidi } = require('./moduli');
 const { getSetting, setSetting, tempPassword, slug, normMatricola, prossimaMatricola, discordBase, isRoleId, RUOLI_KEYS, contaAvvertimento, contaAvvertimenti, ruoliCfg, importaDaDiscord, syncRuoli } = require('./comune');
 const creaBot = require('./bot-discord');
 const servizio = require('./servizio');
@@ -947,6 +947,11 @@ app.post(
 
 // ---------- moduli di servizio: interventi, uso dell'arma, supervisioni ----------
 app.locals.valore = valore;
+app.locals.puoSupervisionare = puoSupervisionare;
+const puoCompilare = (req, res, next) => {
+  if (req.params.tipo !== 'supervisioni' || puoSupervisionare(req.user)) return next();
+  res.status(403).render('errore', { msg: 'Le supervisioni può farle solo chi è da Finanziere in su.' });
+};
 const moduloDi = (req) => (Object.hasOwn(MODULI, req.params.tipo) ? MODULI[req.params.tipo] : null);
 const nonTrovato = (res) => res.status(404).render('errore', { msg: 'Pagina non trovata.' });
 async function apriModulo(req, def) {
@@ -966,6 +971,7 @@ async function paginaModulo(req, res, def, dati) {
 app.get(
   '/moduli/:tipo',
   need('finanziere', 'ufficiale'),
+  puoCompilare,
   ah(async (req, res) => {
     const def = moduloDi(req);
     if (!def) return nonTrovato(res);
@@ -978,6 +984,7 @@ app.get(
 app.get(
   '/moduli/:tipo/nuovo',
   need('finanziere', 'ufficiale'),
+  puoCompilare,
   ah(async (req, res) => {
     const def = moduloDi(req);
     if (!def) return nonTrovato(res);
@@ -989,6 +996,7 @@ app.get(
 app.post(
   '/moduli/:tipo',
   need('finanziere', 'ufficiale'),
+  puoCompilare,
   ah(async (req, res) => {
     const def = moduloDi(req);
     if (!def) return nonTrovato(res);

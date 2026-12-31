@@ -61,7 +61,7 @@
   <%- tile('/direttive', 'doc', 'Direttive operative', nDirettive ? nDirettive + (nDirettive === 1 ? ' documento' : ' documenti') : 'Nessun documento') %>
   <%- tile('/moduli/interventi/nuovo', 'doc', 'Verbale di intervento', 'Compila e invia all\'archivio') %>
   <%- tile('/moduli/arma/nuovo', 'mira', 'Uso dell\'arma', 'Report dopo ogni sparo') %>
-  <%- tile('/moduli/supervisioni/nuovo', 'id', 'Supervisione allievi', 'Invia la supervisione agli ufficiali') %>
+  <% if (puoSupervisionare(me)) { %><%- tile('/moduli/supervisioni/nuovo', 'id', 'Supervisione allievi', 'Invia la supervisione agli ufficiali') %><% } %>
   <%- tile('/provvedimenti', 'alert', 'I miei provvedimenti', provvedimenti.length ? provvedimenti.length + ' attivi' : 'Nessuno attivo') %>
 </div>
 

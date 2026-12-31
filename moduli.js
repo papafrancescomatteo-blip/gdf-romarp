@@ -157,6 +157,9 @@ const MODULI = {
 // ufficiali generali, superiori e inferiori
 const RUOLI_PING = ['1201538944836325477', '1249828719112228936', '1249829641783607479'];
 
+// supervisiona chi è da Finanziere in su: non gli allievi né chi non ha ancora un grado
+const puoSupervisionare = (u) => u.ruolo === 'ufficiale' || (u.ruolo === 'finanziere' && !!u.grado?.nome && !/^allievo/i.test(u.grado.nome));
+
 const campi = (def) => def.gruppi.flatMap((g) => g.c);
 const daTipo = (tipo) => Object.values(MODULI).find((x) => x.tipo === tipo);
 
@@ -242,4 +245,4 @@ async function decidi(id, stato, chi) {
   return m;
 }
 
-module.exports = { MODULI, RUOLI_PING, campi, daTipo, valore, schede, leggi, ruoliPing, decidi };
+module.exports = { MODULI, puoSupervisionare, RUOLI_PING, campi, daTipo, valore, schede, leggi, ruoliPing, decidi };

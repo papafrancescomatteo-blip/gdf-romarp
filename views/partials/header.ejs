@@ -46,7 +46,8 @@
   pers.push(['/provvedimenti', fin ? 'I miei provvedimenti' : 'Provvedimenti', 'alert']);
   if (pers.length) gruppi.push({ t: fin ? 'Il mio profilo' : 'Personale', v: pers });
   if (!pre) {
-    const serv = [['/sanzioni', 'Portale sanzioni', 'scale'], ['/verbali', 'Verbali sanzioni', 'form'], ['/moduli/interventi', 'Verbali di intervento', 'doc'], ['/moduli/arma', 'Uso dell\'arma', 'mira'], ['/moduli/supervisioni', 'Supervisione allievi', 'id']];
+    const serv = [['/sanzioni', 'Portale sanzioni', 'scale'], ['/verbali', 'Verbali sanzioni', 'form'], ['/moduli/interventi', 'Verbali di intervento', 'doc'], ['/moduli/arma', 'Uso dell\'arma', 'mira']];
+    if (puoSupervisionare(me)) serv.push(['/moduli/supervisioni', 'Supervisione allievi', 'id']);
     if (uff) serv.push(['/turni', 'Turni in corso', 'clock']);
     gruppi.push({ t: 'Servizio', v: serv });
   }
