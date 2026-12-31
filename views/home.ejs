@@ -1,6 +1,5 @@
 <%- include('partials/header') %>
 <%
-  const ruoloNome = me.ruolo === 'finanziere' ? 'Finanziere' : (me.ruolo === 'ufficiale' ? 'Ufficiale' : 'Prefettura');
   const target = (typeof oreMinime === 'undefined' ? 5 : oreMinime) * 60; // minimo settimanale del portale ore
   const pct = Math.min(100, Math.round((minSettimana / target) * 100));
 %>
@@ -21,18 +20,7 @@
 %>
 <h1 class="salta">Home</h1>
 <section class="tessera" aria-label="Tesserino di servizio">
-  <div class="tessera-t"><span>Tesserino di servizio</span><span>Guardia di Finanza Roma RP</span></div>
-  <div class="tessera-c">
-    <div class="spal"><% if (me.grado && me.grado.immagine) { %><img src="<%= me.grado.immagine %>" alt="Spallina: <%= me.grado.nome %>"><% } else { %><span>Spallina non assegnata</span><% } %></div>
-    <div>
-      <p class="nome"><%= nomeCompleto(me) %></p>
-      <p class="gr"><%= me.grado ? me.grado.nome : 'Grado non assegnato' %></p>
-      <dl>
-        <% if (me.ruolo !== 'prefettura') { %><div><dt>Matricola</dt><dd><%= me.matricola || 'Non assegnata' %></dd></div><% } %>
-        <div><dt>Accesso</dt><dd><%= ruoloNome %></dd></div>
-      </dl>
-    </div>
-  </div>
+  <%- include('partials/tessera', { t: me }) %>
   <% if (me.ruolo !== 'prefettura') { %>
   <div class="azione">
     <div>
@@ -51,6 +39,8 @@
     </form>
     <div class="ore"><strong><%= fmtMin(minSettimana) %></strong> di servizio questa settimana, minimo <%= oreTesto(target) %><div class="bar"><i style="width:<%= pct %>%"></i></div></div>
     <% if (discordOn && !me.discordId) { %><small>ID Discord non collegato: chiedi a un ufficiale per ricevere il ruolo in automatico.</small><% } %>
+    <% if (me.robloxStato) { %><form method="post" action="/roblox/foto"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="testo">Rifai la foto</button></form><% } %>
+    <% if (me.robloxStato !== 'verificato') { %><a href="/roblox"><%= me.robloxStato ? 'Cambia account Roblox' : 'Collega il tuo Roblox' %></a><% } %>
   </div>
   <% } %>
 </section>
@@ -117,10 +107,13 @@
 <div class="grid">
   <section class="card">
     <h2>Da fare</h2>
-    <% if (!nSupervisioni && !nIngressi && !mancanti.length && !scadute.length) { %><p class="muted">Niente in sospeso.</p><% } else { %>
+    <% if (!nRoblox && !nSupervisioni && !nIngressi && !mancanti.length && !scadute.length) { %><p class="muted">Niente in sospeso.</p><% } else { %>
     <ul class="righe">
       <% if (nIngressi) { %>
       <li><div><b><span class="n"><%= nIngressi %></span><%= nIngressi === 1 ? 'ingresso da approvare' : 'ingressi da approvare' %></b><small>Hanno il ruolo su Discord ma non un account.</small></div><a class="btn sec" href="/ingressi">Approva</a></li>
+      <% } %>
+      <% if (nRoblox) { %>
+      <li><div><b><span class="n"><%= nRoblox %></span>account Roblox da confermare</b><small>La tessera diventa valida dopo la conferma.</small></div><a class="btn sec" href="/roblox/verifiche">Conferma</a></li>
       <% } %>
       <% if (nSupervisioni) { %>
       <li><div><b><span class="n"><%= nSupervisioni %></span><%= nSupervisioni === 1 ? 'supervisione da valutare' : 'supervisioni da valutare' %></b><small>Puoi accettare o rifiutare anche da Discord.</small></div><a class="btn sec" href="/moduli/supervisioni">Valuta</a></li>

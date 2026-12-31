@@ -46,6 +46,15 @@
 </div>
 
 <div class="card">
+  <h2>Verifica Roblox</h2>
+  <p class="sub"><%= robloxObbligatorio ? 'Obbligatoria: chi non ha indicato il suo account non può usare il portale.' : 'Facoltativa: il portale si apre anche senza account Roblox.' %></p>
+  <form method="post" action="/impostazioni/roblox" style="margin-top:14px">
+    <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="obbligatorio" value="<%= robloxObbligatorio ? 'no' : 'si' %>">
+    <button class="sec"><%= robloxObbligatorio ? 'Togli il blocco' : 'Rendi obbligatoria' %></button>
+  </form>
+</div>
+
+<div class="card">
   <h2>PIN delle pagine riservate</h2>
   <p class="sub">Protegge Gradi e spalline, Registro attività e Impostazioni. È uno solo per tutti gli ufficiali.</p>
   <form method="post" action="/impostazioni/pin" style="margin-top:14px">

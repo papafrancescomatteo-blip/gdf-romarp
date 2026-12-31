@@ -1,0 +1,48 @@
+<%- include('partials/header') %>
+<header class="pagehead">
+  <div>
+    <h1>Verifiche Roblox</h1>
+    <p class="sub">Conferma solo se sei sicuro che l'account sia di quella persona. Se rifiuti, dovrà indicarne un altro.</p>
+  </div>
+</header>
+
+<h2>Da confermare (<%= attesa.length %>)</h2>
+<% if (!attesa.length) { %><div class="vuoto"><b>Nessuna richiesta</b><span>Quando qualcuno indica il suo Roblox compare qui.</span></div><% } else { %>
+<div class="docs">
+  <% attesa.forEach(function(u){ %>
+  <section class="doc verifica">
+    <figure class="foto"><img src="/foto/<%= u._id %>?v=<%= u.robloxFoto ? new Date(u.robloxFoto).getTime() : 0 %>" width="420" height="420" alt="Avatar di <%= u.robloxNome %>"></figure>
+    <div class="doc-body">
+      <h3><%= nomeCompleto(u) %></h3>
+      <p><%= [u.grado && u.grado.nome, u.matricola].filter(Boolean).join(', ') %><br>Roblox: <a href="https://www.roblox.com/users/<%= u.robloxId %>/profile" target="_blank" rel="noopener noreferrer">@<%= u.robloxNome %></a></p>
+      <div class="gest">
+        <% [['conferma', 'Conferma', ''], ['rifiuta', 'Rifiuta', 'danger']].forEach(function(x){ %>
+        <form method="post" action="/roblox/verifiche/<%= u._id %>"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="esito" value="<%= x[0] %>"><input type="hidden" name="account" value="<%= u.robloxId %>"><button class="<%= x[2] %>"><%= x[1] %></button></form>
+        <% }) %>
+      </div>
+    </div>
+  </section>
+  <% }) %>
+</div>
+<% } %>
+
+<div class="card scroll">
+  <h2>Verificati (<%= verificati.length %>)</h2>
+  <% if (!verificati.length) { %><p class="muted">Ancora nessuno.</p><% } else { %>
+  <table>
+    <thead><tr><th>Militare</th><th>Roblox</th><th>Tessera rilasciata</th><th></th></tr></thead>
+    <tbody>
+    <% verificati.forEach(function(u){ %>
+      <tr><td><%= nomeCompleto(u) %></td><td><a href="https://www.roblox.com/users/<%= u.robloxId %>/profile" target="_blank" rel="noopener noreferrer">@<%= u.robloxNome %></a></td><td class="nw"><%= d(u.robloxIl) %></td>
+      <td><form method="post" action="/roblox/verifiche/<%= u._id %>" class="inline" onsubmit="return confirm('Annullare la verifica? La persona dovrà rifarla e la foto verrà tolta.')"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="esito" value="rifiuta"><input type="hidden" name="account" value="<%= u.robloxId %>"><button class="sec">Annulla verifica</button></form></td></tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</div>
+
+<div class="card">
+  <h2>Mancano ancora (<%= mancano.length %>)</h2>
+  <p><%= mancano.length ? mancano.map(function(u){ return nomeCompleto(u); }).join(', ') : 'Tutti hanno indicato il loro account.' %></p>
+</div>
+<%- include('partials/footer') %>
