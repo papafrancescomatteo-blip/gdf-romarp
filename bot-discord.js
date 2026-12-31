@@ -110,11 +110,11 @@ module.exports = function creaBot() {
     const r = await api('POST', `/channels/${canale.dati.id}/messages`, {
       embeds: [
         {
-          title: 'Benvenuto nella Guardia di Finanza Roma RP',
+          title: u.ruolo === 'prefettura' ? 'Accesso della Prefettura al portale GdF Roma RP' : 'Benvenuto nella Guardia di Finanza Roma RP',
           color: 0xf4d74a,
           description: 'Queste sono le tue credenziali per il portale. Al primo accesso dovrai scegliere una nuova password.',
           fields: [
-            { name: 'Matricola', value: u.matricola || '—', inline: true },
+            ...(u.ruolo === 'prefettura' ? [] : [{ name: 'Matricola', value: u.matricola || '—', inline: true }]),
             { name: 'Username', value: '`' + u.username + '`', inline: true },
             { name: 'Password temporanea', value: '`' + pwd + '`', inline: true },
             ...(sito ? [{ name: 'Portale', value: sito + '/login' }] : []),
@@ -294,6 +294,39 @@ module.exports = function creaBot() {
     i.dmInviato = await inviaCredenziali(u, pwd).catch(() => false);
     await i.save();
     return { utente: u, pwd, dm: i.dmInviato };
+  }
+
+  // ---------- accessi della Prefettura: solo su richiesta, uno alla volta ----------
+  async function membriPrefettura() {
+    if (!attivo()) throw new Error('Il sito non è collegato a Discord.');
+    const gradi = await Grado.find();
+    return (await leggiMembri())
+      .filter((m) => !m.user.bot && m.roles.includes(RUOLI.ruoloPrefettura))
+      .map((m) => {
+        const n = leggiNick(m, gradi);
+        return { id: m.user.id, username: m.user.username, nome: `${n.nome} ${n.cognome}`.trim() };
+      });
+  }
+
+  async function accessoPrefettura(discordId, autore) {
+    const r = await api('GET', `${guild()}/members/${discordId}`);
+    if (!r.ok) return { errore: r.status === 404 ? 'Questa persona non è più nel server Discord.' : `Discord ha risposto ${r.status}: riprova.` };
+    if (!r.dati.roles.includes(RUOLI.ruoloPrefettura)) return { errore: 'Questa persona non ha più il ruolo Prefettura.' };
+    let u = await User.findOne({ discordId });
+    if (u && u.ruolo !== 'prefettura') return { errore: `Ha già un account da ${u.ruolo}: cambia il tipo di accesso da Utenti.` };
+    if (u && !u.attivo) return { errore: 'Il suo account è disattivato: riattivalo da Utenti.' };
+    const pwd = tempPassword();
+    const passwordHash = await bcrypt.hash(pwd, 10);
+    const nuovo = !u;
+    if (nuovo) {
+      const n = leggiNick(r.dati, await Grado.find());
+      u = await User.create({ username: await usernameLibero(r.dati), nome: n.nome, cognome: n.cognome, ruolo: 'prefettura', discordId, passwordHash });
+    } else {
+      Object.assign(u, { passwordHash, mustChangePassword: true, versioneSessione: (u.versioneSessione || 0) + 1 });
+      await u.save();
+    }
+    await Log.create({ azione: nuovo ? 'utente_creato' : 'password_reimpostata', descrizione: `${nuovo ? 'Creato accesso Prefettura' : 'Nuove credenziali Prefettura'} per ${u.username}`, autore, bersaglio: u._id });
+    return { utente: u, pwd, nuovo, dm: await inviaCredenziali(u, pwd) };
   }
 
   // ---------- gestioni settimanali ----------
@@ -486,6 +519,8 @@ module.exports = function creaBot() {
     aggiornaModulo,
     controlla: () => inCoda(controlla),
     approva: (id, autore) => inCoda(() => approva(id, autore)),
+    membriPrefettura,
+    accessoPrefettura: (id, autore) => inCoda(() => accessoPrefettura(id, autore)),
     nuoveCredenziali: (id) => inCoda(() => nuoveCredenziali(id)),
     avvia() {
       if (!attivo()) return;

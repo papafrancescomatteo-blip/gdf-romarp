@@ -1862,6 +1862,48 @@ app.post(
   })
 );
 
+// ---------- accessi della Prefettura ----------
+app.get(
+  '/accessi-prefettura',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    let membri = [], errore = '';
+    try {
+      membri = await bot.membriPrefettura();
+    } catch (e) {
+      console.error('Accessi Prefettura:', e.message);
+      errore = `Elenco non disponibile. ${e.message}`;
+    }
+    const utenti = await User.find();
+    for (const m of membri) m.utente = utenti.find((u) => u.discordId === m.id) || null;
+    const conRuolo = new Set(membri.map((m) => m.id));
+    // se Discord non risponde non si può dire chi ha perso il ruolo
+    const senza = errore ? [] : utenti.filter((u) => u.ruolo === 'prefettura' && u.attivo && !conRuolo.has(u.discordId));
+    res.render('accessi-prefettura', { title: 'Accessi Prefettura', membri, senza, errore });
+  })
+);
+
+app.post(
+  '/accessi-prefettura',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    const id = String(req.body.membro || '');
+    let r = { errore: 'Persona non valida.' };
+    if (isRoleId(id) && bot.attivo()) {
+      try {
+        r = await bot.accessoPrefettura(id, req.user._id);
+      } catch (e) {
+        console.error('Accesso Prefettura:', e.message);
+        r = { errore: 'Operazione non riuscita: riprova.' };
+      }
+    }
+    if (r.errore) flash(req, r.errore, 'err');
+    else if (r.dm) flash(req, `${r.nuovo ? 'Accesso creato e credenziali' : 'Nuove credenziali'} inviate in privato a ${nomeU(r.utente)}.`);
+    else flash(req, `Messaggio privato non consegnato. Dai tu le credenziali: ${r.utente.username} / ${r.pwd}`, 'err');
+    res.redirect('/accessi-prefettura');
+  })
+);
+
 // ---------- gradi ----------
 app.get(
   '/gradi',

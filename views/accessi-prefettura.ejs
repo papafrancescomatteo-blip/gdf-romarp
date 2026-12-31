@@ -1,0 +1,39 @@
+<%- include('partials/header') %>
+<header class="pagehead">
+  <div>
+    <h1>Accessi Prefettura</h1>
+    <p class="sub">Qui compare chi ha il ruolo Prefettura su Discord. Non parte nessun messaggio da solo: quando qualcuno chiede l'accesso, premi il suo pulsante.</p>
+  </div>
+</header>
+
+<% if (errore) { %><div class="flash err"><%= errore %></div><% } %>
+
+<div class="card">
+  <h2>Con il ruolo su Discord (<%= membri.length %>)</h2>
+  <% if (!membri.length && !errore) { %><p class="muted">Nessuno ha il ruolo in questo momento.</p><% } %>
+  <% membri.forEach(function(m){ var u = m.utente, altro = u && u.ruolo !== 'prefettura'; %>
+  <div class="link-item">
+    <div>
+      <strong><%= u ? nomeCompleto(u) : m.nome %></strong><br>
+      <small class="muted">@<%= m.username %><%= !u ? ', nessun accesso' : altro ? ', ha già un account da ' + u.ruolo : ', username ' + u.username + (!u.attivo ? ', account disattivato' : u.credenzialiErrore ? ', ultimo invio non riuscito: ' + u.credenzialiErrore : u.mustChangePassword ? ', non è ancora entrato' : ', usa già il portale') %></small>
+    </div>
+    <% if (altro || (u && !u.attivo)) { %><a class="btn sec" href="/utenti">Apri Utenti</a><% } else { %>
+    <form method="post" action="/accessi-prefettura"<% if (u) { %> onsubmit="return confirm('Inviare una password nuova? Quella attuale smette di funzionare.')"<% } %>>
+      <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="membro" value="<%= m.id %>">
+      <button class="<%= u ? 'sec' : '' %>"><%= u ? 'Invia nuove credenziali' : 'Crea accesso e invia credenziali' %></button>
+    </form>
+    <% } %>
+  </div>
+  <% }) %>
+</div>
+
+<% if (senza.length) { %>
+<div class="card">
+  <h2>Accessi attivi senza il ruolo (<%= senza.length %>)</h2>
+  <p class="muted">Possono ancora entrare nel portale. Se non fanno più parte della Prefettura, disattivali da Utenti.</p>
+  <% senza.forEach(function(u){ %>
+  <div class="link-item"><div><strong><%= nomeCompleto(u) %></strong><br><small class="muted"><%= u.username %>, <%= u.discordId ? 'non ha più il ruolo su Discord' : 'Discord non collegato' %></small></div><a class="btn sec" href="/utenti">Apri Utenti</a></div>
+  <% }) %>
+</div>
+<% } %>
+<%- include('partials/footer') %>
