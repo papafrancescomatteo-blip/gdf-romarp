@@ -1,0 +1,26 @@
+<% const pref = t.ruolo === 'prefettura', campo = function(n, v, largo){ return { n: n, v: v || 'Non assegnato', l: largo }; };
+   const dati = pref ? [campo('Accesso', 'Prefettura')] : [
+     campo('Grado', t.grado && t.grado.nome, true), campo('Matricola', t.matricola), campo('Categoria', t.grado && t.grado.categoria),
+     campo('Nome Roblox', t.robloxNome || 'Non collegato'), campo('Rilasciata il', t.robloxIl ? d(t.robloxIl) : 'In attesa')]; %>
+<div class="tessera-t">
+  <img src="/logo-128.png" width="46" height="46" alt="">
+  <span><b>Guardia di Finanza Roma RP</b><small>Tessera personale di servizio</small></span>
+  <% if (!pref) { %><span class="num"><small>Tessera n.</small><b><%= t.matricola || '—' %></b></span><% } %>
+</div>
+<div class="tessera-c<%= pref ? ' senza' : '' %>">
+  <% if (!pref) { %>
+  <figure class="foto">
+    <% if (t.robloxStato) { %><img src="/foto/<%= t._id %>?v=<%= t.robloxFoto ? new Date(t.robloxFoto).getTime() : 0 %>" width="420" height="420" alt="Foto di <%= nomeCompleto(t) %>"><% } else { %><span>Foto mancante</span><% } %>
+  </figure>
+  <% } %>
+  <dl>
+    <div class="largo grande"><dt>Cognome e nome</dt><dd><%= [t.cognome, t.nome].filter(Boolean).join(' ') || t.username %></dd></div>
+    <% dati.forEach(function(c){ %><div class="<%= c.l ? 'largo' : '' %>"><dt><%= c.n %></dt><dd><%= c.v %></dd></div><% }) %>
+  </dl>
+  <% if (!pref) { %>
+  <div class="spal"><% if (t.grado && t.grado.immagine) { %><img src="<%= t.grado.immagine %>" alt="Spallina: <%= t.grado.nome %>"><% } else { %><span>Spallina non assegnata</span><% } %>
+    <b class="valida <%= !t.attivo ? 'no' : t.robloxStato === 'verificato' ? 'si' : '' %>"><%= !t.attivo ? 'Non valida' : t.robloxStato === 'verificato' ? 'Valida' : 'Da confermare' %></b>
+  </div>
+  <% } %>
+  <p class="nota">Documento di un server di gioco di ruolo, privo di valore legale.</p>
+</div>

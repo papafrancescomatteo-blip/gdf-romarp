@@ -29,6 +29,12 @@ const User = mongoose.model(
       attivo: { type: Boolean, default: true },
       discordId: { type: String, trim: true, default: '' },
       ruoliPortale: { type: [String], default: [] }, // ruoli dei provvedimenti che il portale conosce già
+      robloxId: { type: String, default: '' },
+      robloxNome: { type: String, default: '' },
+      robloxStato: { type: String, enum: ['', 'attesa', 'verificato'], default: '' }, // attesa: manca la conferma di un ufficiale
+      robloxIl: { type: Date, default: null }, // quando è stata rilasciata la tessera
+      robloxFoto: { type: Date, default: null }, // quando è stata scattata la foto
+      robloxRifiutato: { type: Boolean, default: false },
     },
     { timestamps: true }
   )
@@ -224,6 +230,9 @@ const Modulo = mongoose.model(
   )
 );
 
+// foto della tessera, separata dagli utenti per non appesantire le altre pagine
+const Foto = mongoose.model('Foto', new Schema({ utente: { type: Schema.Types.ObjectId, ref: 'User', unique: true, required: true }, tipo: String, dati: Buffer }));
+
 const Contatore = mongoose.model('Contatore', new Schema({ _id: String, n: { type: Number, default: 0 } }));
 
-module.exports = { User, Grado, Link, Gestione, Categoria, Provvedimento, Log, Setting, Turno, Azzeramento, Verbale, Modulo, Contatore, Ingresso, ESITI };
+module.exports = { User, Grado, Link, Gestione, Categoria, Provvedimento, Log, Setting, Turno, Azzeramento, Verbale, Modulo, Foto, Contatore, Ingresso, ESITI };

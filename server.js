@@ -8,7 +8,8 @@ const session = require('express-session');
 const MongoStore = require('connect-mongo');
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
-const { User, Grado, Link, Gestione, Categoria, Provvedimento, Log, Setting, Turno, Azzeramento, Verbale, Modulo, Contatore, Ingresso, ESITI } = require('./models');
+const { User, Grado, Link, Gestione, Categoria, Provvedimento, Log, Setting, Turno, Azzeramento, Verbale, Modulo, Foto, Contatore, Ingresso, ESITI } = require('./models');
+const roblox = require('./roblox');
 const { MODULI, puoSupervisionare, valore, leggi, ruoliPing, decidi } = require('./moduli');
 const { getSetting, setSetting, tempPassword, slug, normMatricola, prossimaMatricola, discordBase, isRoleId, RUOLI_KEYS, contaAvvertimento, contaAvvertimenti, ruoliCfg, importaDaDiscord, syncRuoli } = require('./comune');
 const creaBot = require('./bot-discord');
@@ -87,6 +88,7 @@ app.use(
       if (u && u.attivo && (req.session.versione || 0) === (u.versioneSessione || 0)) {
         req.user = u;
         res.locals.me = u;
+        req.bloccoRoblox = u.ruolo !== 'prefettura' && !u.robloxStato && (await getSetting('robloxObbligatorio')) !== 'no';
         res.set({ 'Cache-Control': 'no-store' });
       } else {
         req.session.uid = null;
@@ -103,9 +105,16 @@ app.use((req, res, next) => {
   next();
 });
 
+// senza account Roblox si aprono solo queste pagine; gli ufficiali anche le impostazioni, per poter togliere il blocco se Roblox non risponde
+const senzaRoblox = (req) => {
+  const p = req.path.toLowerCase().replace(/\/$/, '');
+  return ['/roblox', '/password'].includes(p) || (req.user.ruolo === 'ufficiale' && /^\/(pin|impostazioni)(\/|$)/.test(p));
+};
+
 const need = (...roles) => (req, res, next) => {
   if (!req.user) return res.redirect('/login');
   if (req.user.mustChangePassword && req.path !== '/password') return res.redirect('/password');
+  if (req.bloccoRoblox && !senzaRoblox(req)) return res.redirect('/roblox');
   if (roles.length && !roles.includes(req.user.ruolo)) {
     return res.status(403).render('errore', { msg: 'Non hai i permessi per accedere a questa sezione.' });
   }
@@ -276,6 +285,130 @@ app.post(
   })
 );
 
+// ---------- verifica Roblox e foto della tessera ----------
+const altroConRoblox = (id, mio) => User.exists({ robloxId: id, _id: { $ne: mio } });
+async function salvaFoto(utente, robloxId) {
+  const f = await roblox.scatta(robloxId);
+  await Foto.findOneAndUpdate({ utente }, { tipo: f.tipo, dati: f.dati }, { upsert: true });
+}
+const ROBLOX_GIU = 'Roblox non risponde in questo momento. Riprova tra un minuto.';
+
+app.get(
+  '/roblox',
+  need('finanziere', 'ufficiale'),
+  ah(async (req, res) => {
+    if (req.user.robloxStato === 'verificato') return res.redirect('/');
+    const nome = String(req.query.nome || '').trim().replace(/^@/, '').slice(0, 20);
+    let trovato = null, foto = '', errore = '';
+    if (nome) {
+      try {
+        trovato = await roblox.cerca(nome);
+        if (!trovato) errore = `Nessun account Roblox si chiama «${nome}».`;
+        else if (await altroConRoblox(trovato.id, req.user._id)) {
+          trovato = null;
+          errore = 'Questo account Roblox è già collegato a un\'altra persona. Se è il tuo, avvisa un ufficiale.';
+        } else foto = await roblox.urlFoto(trovato.id);
+      } catch (e) {
+        console.error('Roblox:', e.message);
+        trovato = null;
+        errore = ROBLOX_GIU;
+      }
+    }
+    res.render('roblox', { title: 'Verifica Roblox', blocco: !req.user.robloxStato, nome, trovato, foto, errore });
+  })
+);
+
+app.post(
+  '/roblox',
+  need('finanziere', 'ufficiale'),
+  ah(async (req, res) => {
+    if (req.user.robloxStato === 'verificato') return res.redirect('/');
+    try {
+      const r = await roblox.cerca(String(req.body.nome || '').trim());
+      if (!r || (await altroConRoblox(r.id, req.user._id))) {
+        flash(req, 'Account non trovato o già collegato a un\'altra persona.', 'err');
+        return res.redirect('/roblox');
+      }
+      await salvaFoto(req.user._id, r.id);
+      // un ufficiale può già confermare chiunque, quindi il suo account vale subito
+      const subito = req.user.ruolo === 'ufficiale';
+      const adesso = new Date();
+      await User.findByIdAndUpdate(req.user._id, { robloxId: r.id, robloxNome: r.nome, robloxStato: subito ? 'verificato' : 'attesa', robloxIl: subito ? adesso : null, robloxFoto: adesso, robloxRifiutato: false });
+      await log(req, 'roblox_indicato', `${nomeU(req.user)} ha indicato l'account Roblox ${r.nome}`, req.user._id);
+      flash(req, subito ? 'Tessera rilasciata.' : 'Foto scattata. La tessera diventa valida quando un ufficiale conferma il tuo account.');
+      res.redirect('/');
+    } catch (e) {
+      console.error('Roblox:', e.message);
+      flash(req, ROBLOX_GIU, 'err');
+      res.redirect('/roblox');
+    }
+  })
+);
+
+app.post(
+  '/roblox/foto',
+  need('finanziere', 'ufficiale'),
+  ah(async (req, res) => {
+    const u = req.user;
+    if (!u.robloxStato) return res.redirect('/roblox');
+    if (u.robloxFoto && Date.now() - u.robloxFoto < 60000) flash(req, 'Aspetta un minuto prima di rifare la foto.', 'err');
+    else {
+      try {
+        await salvaFoto(u._id, u.robloxId);
+        await User.findByIdAndUpdate(u._id, { robloxFoto: new Date() });
+        flash(req, 'Foto aggiornata.');
+      } catch (e) {
+        console.error('Roblox:', e.message);
+        flash(req, ROBLOX_GIU, 'err');
+      }
+    }
+    res.redirect('/');
+  })
+);
+
+app.get(
+  '/foto/:id',
+  need(),
+  ah(async (req, res) => {
+    const mia = req.params.id === String(req.user._id);
+    const f = mongoose.isValidObjectId(req.params.id) && (mia || req.user.ruolo === 'ufficiale') ? await Foto.findOne({ utente: req.params.id }) : null;
+    if (!f) return res.status(404).send('');
+    res.set({ 'Content-Type': f.tipo, 'Cache-Control': 'private, max-age=86400' });
+    res.send(f.dati);
+  })
+);
+
+app.get(
+  '/roblox/verifiche',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    const tutti = await User.find({ attivo: true, ruolo: { $ne: 'prefettura' } }).populate('grado').sort({ cognome: 1, nome: 1 });
+    const con = (stato) => tutti.filter((u) => (u.robloxStato || '') === stato);
+    res.render('roblox-verifiche', { title: 'Verifiche Roblox', attesa: con('attesa'), verificati: con('verificato'), mancano: con('') });
+  })
+);
+
+app.post(
+  '/roblox/verifiche/:id',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    const conferma = req.body.esito === 'conferma';
+    const account = String(req.body.account || '');
+    // l'account deve essere ancora quello visto dall'ufficiale
+    const filtro = { _id: req.params.id, robloxId: account };
+    if (conferma) filtro.robloxStato = 'attesa';
+    const cambio = conferma ? { robloxStato: 'verificato', robloxIl: new Date() } : { robloxId: '', robloxNome: '', robloxStato: '', robloxIl: null, robloxFoto: null, robloxRifiutato: true };
+    const u = mongoose.isValidObjectId(req.params.id) && account ? await User.findOneAndUpdate(filtro, cambio) : null;
+    if (!u) flash(req, 'Richiesta cambiata o già gestita: controlla di nuovo.', 'err');
+    else {
+      if (!conferma) await Foto.deleteOne({ utente: u._id });
+      await log(req, conferma ? 'roblox_confermato' : 'roblox_annullato', `${conferma ? 'Confermato' : 'Annullato'} l'account Roblox di ${nomeU(u)}`, u._id);
+      flash(req, conferma ? `Tessera di ${nomeU(u)} valida.` : `${nomeU(u)} dovrà indicare di nuovo il suo account.`);
+    }
+    res.redirect('/roblox/verifiche');
+  })
+);
+
 // ---------- PIN delle pagine riservate ----------
 // Il PIN sta cifrato nel database e si sceglie dal sito. PIN_RISERVATO su Render, se presente, lo sostituisce (utile se viene dimenticato).
 const PAGINE_PIN = ['/gradi', '/logs', '/impostazioni'];
@@ -387,6 +520,7 @@ app.get(
     } else if (r === 'ufficiale') {
       data.nFinanzieri = await User.countDocuments({ ruolo: 'finanziere', attivo: true });
       data.nProvvAttivi = await Provvedimento.countDocuments({ attivo: true });
+      data.nRoblox = await User.countDocuments({ attivo: true, robloxStato: 'attesa' });
       data.nSupervisioni = await Modulo.countDocuments({ tipo: 'supervisione', stato: 'attesa' });
       data.inServizio = await Turno.countDocuments({ fine: null });
       data.ultimaGestione = await Gestione.findOne().sort({ settimana: -1 });
@@ -1559,6 +1693,7 @@ app.post(
     const sy = await syncRuoli(u); // toglie i ruoli gestiti su Discord prima di cancellare
     await Turno.deleteMany({ utente: u._id });
     await Provvedimento.deleteMany({ utente: u._id });
+    await Foto.deleteOne({ utente: u._id });
     await Gestione.updateMany({}, { $pull: { voci: { utente: u._id } } });
     await User.findByIdAndDelete(u._id);
     await log(req, 'utente_eliminato', `Eliminato definitivamente ${nomeU(u)} (${u.username})`);
@@ -1813,6 +1948,7 @@ app.get(
       canaleProvvedimenti: await getSetting('canaleProvvedimenti'),
       canaliModuli: await Promise.all(Object.values(MODULI).map(async (m) => ({ k: m.setting, t: m.titolo, v: (await getSetting(m.setting)) || m.canale }))),
       ruoliSupervisione: (await ruoliPing()).join(' '),
+      robloxObbligatorio: (await getSetting('robloxObbligatorio')) !== 'no',
       ruoliKeys: RUOLI_KEYS,
       discordSync: discordBase(),
     });
@@ -1833,6 +1969,18 @@ app.post(
     for (const k of Object.keys(RUOLI_KEYS)) await setSetting(k, String(req.body[k] || '').trim());
     await log(req, 'impostazioni_modificate', 'Aggiornati i ruoli Discord');
     flash(req, 'Ruoli Discord salvati.');
+    res.redirect('/impostazioni');
+  })
+);
+
+app.post(
+  '/impostazioni/roblox',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    const si = req.body.obbligatorio === 'si';
+    await setSetting('robloxObbligatorio', si ? 'si' : 'no');
+    await log(req, 'impostazioni_modificate', `Verifica Roblox ${si ? 'obbligatoria' : 'facoltativa'}`);
+    flash(req, si ? 'Chi non ha indicato il suo Roblox ora è bloccato.' : 'Blocco tolto: il portale si apre anche senza Roblox.');
     res.redirect('/impostazioni');
   })
 );

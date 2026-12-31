@@ -4,22 +4,10 @@
   <a class="btn sec" href="/matricole">Torna al foglio matricole</a>
 </header>
 <section class="tessera" aria-label="Scheda del militare">
-  <div class="tessera-t"><span>Fascicolo personale</span><span>Guardia di Finanza Roma RP</span></div>
-  <div class="tessera-c">
-    <div class="spal"><% if (m.grado && m.grado.immagine) { %><img src="<%= m.grado.immagine %>" alt="Spallina: <%= m.grado.nome %>"><% } else { %><span>Spallina non assegnata</span><% } %></div>
-    <div>
-      <p class="nome"><%= m.grado ? m.grado.nome : 'Grado non assegnato' %></p>
-      <% if (m.grado && m.grado.categoria) { %><p class="gr"><%= m.grado.categoria %></p><% } %>
-      <dl>
-        <div><dt>Matricola</dt><dd><%= m.matricola || 'Non assegnata' %></dd></div>
-        <div><dt>Accesso</dt><dd><%= m.ruolo.charAt(0).toUpperCase() + m.ruolo.slice(1) %></dd></div>
-        <div><dt>Account</dt><dd><%= m.attivo ? 'Attivo' : 'Disattivato' %></dd></div>
-      </dl>
-    </div>
-  </div>
+  <%- include('partials/tessera', { t: m }) %>
   <div class="azione">
     <div class="stato <%= inServizio ? 'on' : 'off' %>"><span class="dot"></span><%= inServizio ? 'In servizio' : 'Fuori servizio' %></div>
-    <small><%= m.discordId ? 'Discord collegato.' : 'Discord non collegato.' %></small>
+    <small>Accesso da <%= m.ruolo %>, account <%= m.attivo ? 'attivo' : 'disattivato' %>. <%= m.discordId ? 'Discord collegato.' : 'Discord non collegato.' %></small>
     <% if (m.discordId) { %><form method="post" action="/utenti/<%= m._id %>/sync"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="torna" value="militare"><button class="sec">Sincronizza ruoli Discord</button></form><% } %>
   </div>
 </section>

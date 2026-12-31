@@ -48,6 +48,9 @@ Metti le immagini in `public/gradi/` (vanno committate su GitHub: il disco di Re
 ## Schede dei provvedimenti
 Ogni provvedimento registrato pubblica una scheda su Discord con il ping della persona (canale in Impostazioni, altrimenti quello delle gestioni). Avvertimenti e sospensioni dati a mano su Discord vengono importati nello storico, così il conteggio continua dal numero giusto.
 
+## Tessera e verifica Roblox
+Al primo accesso finanzieri e ufficiali indicano il proprio account Roblox: il sito scarica la foto dell'avatar e la mette sulla tessera in home e nel fascicolo. Un ufficiale conferma in **Verifiche Roblox** (gli ufficiali valgono subito). Il blocco si toglie da Impostazioni, che resta raggiungibile dagli ufficiali anche se Roblox non risponde. Il codice sta in `roblox.js` e usa solo dati pubblici.
+
 ## Moduli di servizio
 **Verbali di intervento**, **Uso dell'arma** e **Supervisione allievi** (`/moduli/...`) si compilano dal portale e arrivano nei canali Discord scelti in Impostazioni. Ogni finanziere vede i propri, gli ufficiali tutti. Le supervisioni le compila solo chi è da Finanziere in su (non gli allievi), avvisano gli ufficiali e hanno i pulsanti Accetta e Rifiuta, gestiti dal bot sull'hosting; si possono valutare anche dal portale. Campi e testi stanno in `moduli.js`. Per il ping serve il permesso *Menziona @everyone, @here e tutti i ruoli*, oppure ruoli menzionabili.
 

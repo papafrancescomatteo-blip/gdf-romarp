@@ -1,0 +1,37 @@
+<%- include('partials/header') %>
+<header class="pagehead">
+  <div>
+    <h1>Verifica il tuo Roblox</h1>
+    <p class="sub"><%= blocco ? 'Per continuare a usare il portale serve il tuo account Roblox: la foto del tuo avatar va sulla tessera di servizio.' : 'Puoi cambiare account finché un ufficiale non lo ha confermato.' %></p>
+  </div>
+</header>
+
+<% if (me.robloxRifiutato) { %><div class="flash err">L'account indicato prima non è stato confermato. Inserisci quello che usi nel gioco.</div><% } %>
+
+<div class="card" style="max-width:620px">
+  <% if (!trovato) { %>
+  <h2>Qual è il tuo nome utente?</h2>
+  <form method="get" action="/roblox">
+    <div class="row"><div><label for="nome">Nome utente Roblox, senza la @</label><input id="nome" name="nome" value="<%= nome %>" minlength="3" maxlength="20" pattern="\w+" autocomplete="off" autocapitalize="off" spellcheck="false" required></div><button>Cerca</button></div>
+  </form>
+  <% if (errore) { %><p class="avviso" role="alert"><%= errore %></p><% } %>
+  <p class="muted">Usa il nome utente, non quello visualizzato. Non ti verrà mai chiesta la password di Roblox.</p>
+  <% } else { %>
+  <h2>Sei tu?</h2>
+  <div class="trovato">
+    <figure class="foto"><% if (foto) { %><img src="<%= foto %>" width="420" height="420" alt="Avatar di <%= trovato.nome %>"><% } else { %><span>Foto non ancora pronta</span><% } %></figure>
+    <dl class="dati">
+      <div><dt>Nome utente</dt><dd>@<%= trovato.nome %></dd></div>
+      <div><dt>Nome visualizzato</dt><dd><%= trovato.visualizzato %></dd></div>
+      <div><dt>Account creato il</dt><dd><%= d(trovato.creato) %></dd></div>
+    </dl>
+  </div>
+  <p class="muted">La foto viene scattata adesso, con l'avatar vestito così. <%= me.ruolo === 'ufficiale' ? '' : 'Poi un ufficiale conferma che l\'account è tuo.' %></p>
+  <form method="post" action="/roblox" class="gest" onsubmit="this.querySelector('button').disabled=true">
+    <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="nome" value="<%= trovato.nome %>">
+    <button class="btn-big">Sono io, scatta la foto</button>
+    <a class="btn sec" href="/roblox">Non sono io</a>
+  </form>
+  <% } %>
+</div>
+<%- include('partials/footer') %>
