@@ -8,7 +8,8 @@ const session = require('express-session');
 const MongoStore = require('connect-mongo');
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
-const { User, Grado, Link, Gestione, Categoria, Provvedimento, Log, Setting, Turno, Azzeramento, Verbale, Contatore, Ingresso, ESITI } = require('./models');
+const { User, Grado, Link, Gestione, Categoria, Provvedimento, Log, Setting, Turno, Azzeramento, Verbale, Modulo, Contatore, Ingresso, ESITI } = require('./models');
+const { MODULI, valore, leggi, ruoliPing, decidi } = require('./moduli');
 const { getSetting, setSetting, tempPassword, slug, normMatricola, prossimaMatricola, discordBase, isRoleId, RUOLI_KEYS, contaAvvertimento, contaAvvertimenti, ruoliCfg, importaDaDiscord, syncRuoli } = require('./comune');
 const creaBot = require('./bot-discord');
 const servizio = require('./servizio');
@@ -118,13 +119,6 @@ const log = (req, azione, descrizione, bersaglio = null) =>
   Log.create({ azione, descrizione, autore: req.user._id, bersaglio });
 const isUrl = (s) => /^https?:\/\/\S+$/i.test(s || '');
 
-// link al modulo di supervisione, mostrato nel menu dei finanzieri
-app.use(
-  ah(async (req, res, next) => {
-    res.locals.supervisioneUrl = req.user && req.user.ruolo === 'finanziere' ? await getSetting('supervisioneUrl') : '';
-    next();
-  })
-);
 const nomeU = (u) => (u ? `${u.nome} ${u.cognome}`.trim() || u.username : '—');
 
 // settimane e turni
@@ -388,12 +382,12 @@ app.get(
         voce: g.voci.find((v) => String(v.utente) === String(req.user._id)),
       }));
       data.provvedimenti = await Provvedimento.find({ utente: req.user._id, attivo: true }).sort({ createdAt: -1 });
-      data.supervisioneUrl = await getSetting('supervisioneUrl');
       data.direttive = await Link.find({ sezione: 'direttive' }).sort({ ordine: 1, titolo: 1 }).limit(4);
       data.nDirettive = await Link.countDocuments({ sezione: 'direttive' });
     } else if (r === 'ufficiale') {
       data.nFinanzieri = await User.countDocuments({ ruolo: 'finanziere', attivo: true });
       data.nProvvAttivi = await Provvedimento.countDocuments({ attivo: true });
+      data.nSupervisioni = await Modulo.countDocuments({ tipo: 'supervisione', stato: 'attesa' });
       data.inServizio = await Turno.countDocuments({ fine: null });
       data.ultimaGestione = await Gestione.findOne().sort({ settimana: -1 });
       data.mancanti = [];
@@ -948,6 +942,121 @@ app.post(
       flash(req, 'Verbale annullato: non conta più per la recidiva.');
     }
     res.redirect('/verbali/' + v._id);
+  })
+);
+
+// ---------- moduli di servizio: interventi, uso dell'arma, supervisioni ----------
+app.locals.valore = valore;
+const moduloDi = (req) => (Object.hasOwn(MODULI, req.params.tipo) ? MODULI[req.params.tipo] : null);
+const nonTrovato = (res) => res.status(404).render('errore', { msg: 'Pagina non trovata.' });
+async function apriModulo(req, def) {
+  const m = def && mongoose.isValidObjectId(req.params.id) ? await Modulo.findById(req.params.id) : null;
+  return m && m.tipo === def.tipo && (req.user.ruolo === 'ufficiale' || String(m.autore) === String(req.user._id)) ? m : null;
+}
+async function pubblicaModulo(m) {
+  const r = await bot.inviaModulo(m);
+  await Modulo.findByIdAndUpdate(m._id, r.ok ? { inviatoDiscord: new Date(), erroreDiscord: '', canaleDiscord: r.canale, messaggioDiscord: r.messaggio } : { erroreDiscord: r.motivo });
+  return r;
+}
+async function paginaModulo(req, res, def, dati) {
+  const allievi = def.valutata ? (await User.find({ attivo: true, ruolo: 'finanziere' }).populate('grado')).filter((u) => /^allievo/i.test(u.grado?.nome || '')).map(nomeU) : [];
+  res.render('modulo-nuovo', { title: def.nuovo, def, chiave: req.params.tipo, dati, allievi });
+}
+
+app.get(
+  '/moduli/:tipo',
+  need('finanziere', 'ufficiale'),
+  ah(async (req, res) => {
+    const def = moduloDi(req);
+    if (!def) return nonTrovato(res);
+    const filtro = { tipo: def.tipo };
+    if (req.user.ruolo !== 'ufficiale') filtro.autore = req.user._id;
+    res.render('moduli', { title: def.titolo, def, chiave: req.params.tipo, lista: await Modulo.find(filtro).sort({ createdAt: -1 }).limit(200) });
+  })
+);
+
+app.get(
+  '/moduli/:tipo/nuovo',
+  need('finanziere', 'ufficiale'),
+  ah(async (req, res) => {
+    const def = moduloDi(req);
+    if (!def) return nonTrovato(res);
+    const adesso = app.locals.oraCampo(new Date());
+    await paginaModulo(req, res, def, def.iniziali(req.user, { nome: nomeU(req.user), adesso, oggi: adesso.slice(0, 10) }));
+  })
+);
+
+app.post(
+  '/moduli/:tipo',
+  need('finanziere', 'ufficiale'),
+  ah(async (req, res) => {
+    const def = moduloDi(req);
+    if (!def) return nonTrovato(res);
+    const { dati, errore } = leggi(def, req.body);
+    if (errore) {
+      // si torna al form con quello che era già scritto
+      res.locals.flash = { type: 'err', text: errore };
+      res.status(400);
+      return paginaModulo(req, res, def, dati);
+    }
+    const anno = new Date().getFullYear();
+    const cont = await Contatore.findOneAndUpdate({ _id: `${def.tipo}-${anno}` }, { $inc: { n: 1 } }, { upsert: true, new: true });
+    const m = await Modulo.create({
+      tipo: def.tipo,
+      numero: `${anno}/${String(cont.n).padStart(4, '0')}`,
+      autore: req.user._id,
+      autoreNome: [req.user.grado?.nome, nomeU(req.user), req.user.matricola && `(${req.user.matricola})`].filter(Boolean).join(' '),
+      autoreDiscord: req.user.discordId || '',
+      dati,
+      stato: def.valutata ? 'attesa' : '',
+    });
+    await log(req, `modulo_${def.tipo}`, `${def.uno} ${m.numero}: ${def.riassunto(dati)}`);
+    const r = await pubblicaModulo(m);
+    flash(req, `Registrazione ${m.numero} completata${r.ok ? ' e inviata su Discord.' : `, ma non inviata su Discord (${r.motivo}).`}`, r.ok ? 'ok' : 'err');
+    res.redirect(`/moduli/${req.params.tipo}/${m._id}`);
+  })
+);
+
+app.get(
+  '/moduli/:tipo/:id',
+  need('finanziere', 'ufficiale'),
+  ah(async (req, res) => {
+    const def = moduloDi(req);
+    const m = await apriModulo(req, def);
+    if (!m) return nonTrovato(res);
+    res.render('modulo', { title: `${def.uno} ${m.numero}`, def, chiave: req.params.tipo, m });
+  })
+);
+
+// solo per i moduli che Discord non ha ancora ricevuto
+app.post(
+  '/moduli/:tipo/:id/discord',
+  need('finanziere', 'ufficiale'),
+  ah(async (req, res) => {
+    const m = await apriModulo(req, moduloDi(req));
+    if (!m) return nonTrovato(res);
+    if (!m.inviatoDiscord) {
+      const r = await pubblicaModulo(m);
+      flash(req, r.ok ? 'Inviato su Discord.' : `Non inviato (${r.motivo}).`, r.ok ? 'ok' : 'err');
+    }
+    res.redirect(`/moduli/${req.params.tipo}/${m._id}`);
+  })
+);
+
+app.post(
+  '/moduli/:tipo/:id/esito',
+  need('ufficiale'),
+  ah(async (req, res) => {
+    const def = moduloDi(req);
+    const m = await apriModulo(req, def);
+    if (!m || !def.valutata || !['accettata', 'rifiutata'].includes(req.body.esito)) return nonTrovato(res);
+    const dopo = await decidi(m._id, req.body.esito, { nome: nomeU(req.user), discordId: req.user.discordId, utente: req.user._id });
+    if (!dopo) flash(req, 'Questa supervisione è già stata valutata.', 'err');
+    else {
+      const r = await bot.aggiornaModulo(dopo);
+      flash(req, `Supervisione ${req.body.esito}.${r.ok || r.skipped ? '' : ` Il messaggio su Discord non è stato aggiornato (${r.motivo}).`}`, r.ok || r.skipped ? 'ok' : 'err');
+    }
+    res.redirect(`/moduli/${req.params.tipo}/${m._id}`);
   })
 );
 
@@ -1690,30 +1799,15 @@ app.get(
   ah(async (req, res) => {
     res.render('impostazioni', {
       title: 'Impostazioni',
-      supervisioneUrl: await getSetting('supervisioneUrl'),
       categorie: await Categoria.find().sort({ nome: 1 }),
       ruoli: await ruoliCfg(),
       canaleGestioni: await getSetting('canaleGestioni'),
       canaleProvvedimenti: await getSetting('canaleProvvedimenti'),
+      canaliModuli: await Promise.all(Object.values(MODULI).map(async (m) => ({ k: m.setting, t: m.titolo, v: (await getSetting(m.setting)) || m.canale }))),
+      ruoliSupervisione: (await ruoliPing()).join(' '),
       ruoliKeys: RUOLI_KEYS,
       discordSync: discordBase(),
     });
-  })
-);
-
-app.post(
-  '/impostazioni',
-  need('ufficiale'),
-  ah(async (req, res) => {
-    const url = (req.body.supervisioneUrl || '').trim();
-    if (url && !isUrl(url)) {
-      flash(req, 'Link non valido.', 'err');
-      return res.redirect('/impostazioni');
-    }
-    await setSetting('supervisioneUrl', url);
-    await log(req, 'impostazioni_modificate', 'Aggiornato link supervisione allievi');
-    flash(req, 'Impostazioni salvate.');
-    res.redirect('/impostazioni');
   })
 );
 
@@ -1741,8 +1835,12 @@ app.post(
   ah(async (req, res) => {
     const v = String(req.body.canaleGestioni || '').trim();
     const vp = String(req.body.canaleProvvedimenti || '').trim();
-    if ((v && !isRoleId(v)) || (vp && !isRoleId(vp))) flash(req, "L'ID del canale è un numero di 17-20 cifre.", 'err');
+    const altri = Object.values(MODULI).map((m) => [m.setting, String(req.body[m.setting] || '').trim()]);
+    const ping = String(req.body.ruoliSupervisione || '').split(/[\s,;]+/).filter(Boolean);
+    if ([v, vp, ...altri.map((x) => x[1]), ...ping].some((x) => x && !isRoleId(x))) flash(req, 'Gli ID di canali e ruoli sono numeri di 17-20 cifre.', 'err');
     else {
+      for (const [k, x] of altri) await setSetting(k, x);
+      await setSetting('ruoliSupervisione', ping.join(' '));
       await setSetting('canaleGestioni', v);
       await setSetting('canaleProvvedimenti', vp);
       await log(req, 'impostazioni_modificate', 'Aggiornati i canali Discord');

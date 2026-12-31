@@ -44,7 +44,7 @@ client.once(Events.ClientReady, async (c) => {
     console.error('Comandi non registrati: invita di nuovo il bot con lo scope "applications.commands".', e.message);
   }
 });
-client.on(Events.InteractionCreate, comandi.gestisci);
+client.on(Events.InteractionCreate, (i) => comandi.gestisci(i, bot));
 client.on(Events.GuildMemberAdd, presto);
 client.on(Events.GuildMemberUpdate, presto);
 client.on(Events.Error, (e) => console.error('Discord:', e.message));

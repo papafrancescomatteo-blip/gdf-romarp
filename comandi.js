@@ -2,6 +2,7 @@
 const { User, Turno } = require('./models');
 const { getSetting } = require('./comune');
 const servizio = require('./servizio');
+const moduli = require('./moduli');
 
 const sotto = (name, description) => ({ type: 1, name, description });
 const COMANDI = [
@@ -70,7 +71,33 @@ async function rispondi(chiave, discordId) {
   }
 }
 
-async function gestisci(i) {
+// pulsanti Accetta e Rifiuta sotto le supervisioni
+async function valuta(i, bot) {
+  const [, esito, id] = /^modulo:(accettata|rifiutata):([0-9a-f]{24})$/.exec(i.customId) || [];
+  if (!esito) return;
+  const avvisa = (testo) => i.followUp({ ...scheda(testo, COLORI.err), flags: 64 });
+  try {
+    await i.deferUpdate();
+    const u = await User.findOne({ discordId: i.user.id });
+    const suoi = i.member?.roles;
+    const haRuolo = (await moduli.ruoliPing()).some((r) => (suoi?.cache ? suoi.cache.has(r) : Array.isArray(suoi) && suoi.includes(r)));
+    // ufficiale sul portale oppure con uno dei ruoli avvisati; un account disattivato non può mai
+    if (u ? !u.attivo || (u.ruolo !== 'ufficiale' && !haRuolo) : !haRuolo) return await avvisa('Solo gli ufficiali possono valutare una supervisione.');
+    const nomeChi = u ? `${u.nome} ${u.cognome}`.trim() || u.username : i.member?.displayName || i.user.username;
+    const m = await moduli.decidi(id, esito, { nome: nomeChi, discordId: i.user.id, utente: u?._id });
+    if (!m) return await avvisa('Questa supervisione è già stata valutata.');
+    // se il sito non ha ancora salvato dove si trova il messaggio, lo dice il pulsante
+    if (!m.messaggioDiscord) Object.assign(m, { canaleDiscord: i.channelId, messaggioDiscord: i.message.id });
+    const r = await bot.aggiornaModulo(m);
+    if (!r.ok) await avvisa(`Supervisione ${esito}, ma non sono riuscito ad aggiornare il messaggio.`);
+  } catch (e) {
+    console.error('Pulsante non riuscito:', e.message);
+    if (i.deferred) await avvisa('Qualcosa non ha funzionato. Riprova tra poco o usa il portale.').catch(() => {});
+  }
+}
+
+async function gestisci(i, bot) {
+  if (i.isButton?.()) return valuta(i, bot);
   if (!i.isChatInputCommand() || !COMANDI.some((c) => c.name === i.commandName) || i.guildId !== process.env.DISCORD_GUILD_ID) return;
   try {
     const chiave = `${i.commandName} ${i.options.getSubcommand()}`;

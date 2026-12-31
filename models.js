@@ -200,6 +200,30 @@ const Ingresso = mongoose.model(
   )
 );
 
+// verbali di intervento, report sull'uso dell'arma e supervisioni (campi descritti in moduli.js)
+const Modulo = mongoose.model(
+  'Modulo',
+  new Schema(
+    {
+      tipo: { type: String, enum: ['intervento', 'arma', 'supervisione'], required: true, index: true },
+      numero: { type: String, required: true }, // es. 2026/0001, uno per tipo
+      autore: { type: Schema.Types.ObjectId, ref: 'User', index: true },
+      autoreNome: { type: String, default: '' }, // resta leggibile anche se l'account viene eliminato
+      autoreDiscord: { type: String, default: '' },
+      dati: { type: Schema.Types.Mixed, required: true },
+      stato: { type: String, enum: ['', 'attesa', 'accettata', 'rifiutata'], default: '' }, // solo supervisioni
+      decisoNome: { type: String, default: '' },
+      decisoDiscord: { type: String, default: '' },
+      decisoIl: { type: Date, default: null },
+      canaleDiscord: { type: String, default: '' }, // dove si trova il messaggio (nei forum è il post)
+      messaggioDiscord: { type: String, default: '' },
+      inviatoDiscord: { type: Date, default: null },
+      erroreDiscord: { type: String, default: '' },
+    },
+    { timestamps: true }
+  )
+);
+
 const Contatore = mongoose.model('Contatore', new Schema({ _id: String, n: { type: Number, default: 0 } }));
 
-module.exports = { User, Grado, Link, Gestione, Categoria, Provvedimento, Log, Setting, Turno, Azzeramento, Verbale, Contatore, Ingresso, ESITI };
+module.exports = { User, Grado, Link, Gestione, Categoria, Provvedimento, Log, Setting, Turno, Azzeramento, Verbale, Modulo, Contatore, Ingresso, ESITI };

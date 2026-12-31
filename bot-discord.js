@@ -4,6 +4,7 @@
 const bcrypt = require('bcryptjs');
 const { User, Grado, Log, Ingresso } = require('./models');
 const { getSetting, setSetting, syncRuoli, isRoleId, ruoliCfg, AVVERTIMENTI, contaAvvertimento, normMatricola, prossimaMatricola, tempPassword, slug } = require('./comune');
+const moduli = require('./moduli');
 const RUOLI = require('./dati/ruoli-discord.json');
 
 const API = 'https://discord.com/api/v10';
@@ -408,6 +409,55 @@ module.exports = function creaBot() {
     }
   }
 
+  // ---------- moduli di servizio ----------
+  const motivo = (r) =>
+    ({ 401: 'token del bot non valido', 403: 'il bot non può vedere il canale o scriverci', 404: 'canale non trovato' })[r.status] || `Discord ha risposto ${r.status}`;
+
+  async function inviaModulo(m) {
+    if (!attivo()) return { ok: false, motivo: 'bot non collegato' };
+    const def = moduli.daTipo(m.tipo);
+    try {
+      let canale = (await getSetting(def.setting)) || def.canale;
+      const info = await api('GET', `/channels/${canale}`);
+      if (!info.ok) return { ok: false, motivo: motivo(info) };
+      const daValutare = def.valutata && m.stato === 'attesa';
+      const ping = daValutare ? await moduli.ruoliPing() : [];
+      let primo = '';
+      for (const [n, scheda] of moduli.schede(m).entries()) {
+        const messaggio = { embeds: [scheda], allowed_mentions: { parse: [], roles: n ? [] : ping } };
+        if (!n && daValutare) {
+          messaggio.content = ping.map((x) => `<@&${x}>`).join(' ');
+          const pulsante = (label, style, esito) => ({ type: 2, style, label, custom_id: `modulo:${esito}:${m._id}` });
+          messaggio.components = [{ type: 1, components: [pulsante('Accetta', 3, 'accettata'), pulsante('Rifiuta', 4, 'rifiutata')] }];
+        }
+        let r;
+        if (!n && [15, 16].includes(info.dati.type)) {
+          // canale forum: il titolo della scheda diventa il titolo del post
+          const etichetta = info.dati.flags & 16 ? (info.dati.available_tags || []).find((t) => !t.moderated) : null;
+          r = await api('POST', `/channels/${canale}/threads`, { name: scheda.title.slice(0, 100), message: messaggio, ...(etichetta ? { applied_tags: [etichetta.id] } : {}) });
+          if (r.ok) canale = r.dati.id;
+        } else r = await api('POST', `/channels/${canale}/messages`, messaggio);
+        if (!r.ok) return { ok: false, motivo: motivo(r) };
+        if (!n) primo = r.dati.message?.id || r.dati.id;
+      }
+      return { ok: true, canale, messaggio: primo };
+    } catch (e) {
+      console.error('Modulo su Discord:', e.message);
+      return { ok: false, motivo: 'errore di rete' };
+    }
+  }
+
+  // dopo la valutazione: esito nella scheda e via i pulsanti
+  async function aggiornaModulo(m) {
+    if (!attivo() || !m.messaggioDiscord) return { ok: false, skipped: true };
+    try {
+      const r = await api('PATCH', `/channels/${m.canaleDiscord}/messages/${m.messaggioDiscord}`, { embeds: moduli.schede(m).slice(0, 1), components: [], allowed_mentions: { parse: [] } });
+      return r.ok ? { ok: true } : { ok: false, motivo: motivo(r) };
+    } catch (e) {
+      return { ok: false, motivo: 'errore di rete' };
+    }
+  }
+
   // ---------- bot separato (bot.js su un hosting) ----------
   // Il bot separato lascia un segnale a ogni controllo: finché è recente il sito non controlla gli ingressi.
   const segnala = () => setSetting('botEsterno', JSON.stringify({ ultimo: Date.now(), errore: stato.errore }));
@@ -432,6 +482,8 @@ module.exports = function creaBot() {
     credenzialiA: (id) => inCoda(() => credenzialiA(id)),
     inviaGestione,
     inviaProvvedimento,
+    inviaModulo,
+    aggiornaModulo,
     controlla: () => inCoda(controlla),
     approva: (id, autore) => inCoda(() => approva(id, autore)),
     nuoveCredenziali: (id) => inCoda(() => nuoveCredenziali(id)),

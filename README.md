@@ -35,7 +35,7 @@ Al primo avvio viene creato un ufficiale (`ADMIN_USERNAME`/`ADMIN_PASSWORD`, opp
 Metti le immagini in `public/gradi/` (vanno committate su GitHub: il disco di Render non è persistente) e imposta il percorso dalla pagina **Gradi**.
 
 ## Struttura del menu
-- **Documenti**: Direttive operative (`/direttive`), Normativa (`/normativa`, solo ufficiali e prefettura): «Regolamento FdO» e «Codici e normativa legale», Supervisione allievi (link al modulo, per i finanzieri).
+- **Documenti**: Direttive operative (`/direttive`), Normativa (`/normativa`, solo ufficiali e prefettura): «Regolamento FdO» e «Codici e normativa legale».
 - **Personale**: Foglio matricole, Gestioni settimanali, Provvedimenti.
 - **Servizio** e **Amministrazione** (solo ufficiali): turni, utenti, gradi e spalline, registro, impostazioni.
 
@@ -47,6 +47,9 @@ Metti le immagini in `public/gradi/` (vanno committate su GitHub: il disco di Re
 
 ## Schede dei provvedimenti
 Ogni provvedimento registrato pubblica una scheda su Discord con il ping della persona (canale in Impostazioni, altrimenti quello delle gestioni). Avvertimenti e sospensioni dati a mano su Discord vengono importati nello storico, così il conteggio continua dal numero giusto.
+
+## Moduli di servizio
+**Verbali di intervento**, **Uso dell'arma** e **Supervisione allievi** (`/moduli/...`) si compilano dal portale e arrivano nei canali Discord scelti in Impostazioni. Ogni finanziere vede i propri, gli ufficiali tutti. Le supervisioni avvisano gli ufficiali e hanno i pulsanti Accetta e Rifiuta, gestiti dal bot sull'hosting; si possono valutare anche dal portale. Campi e testi stanno in `moduli.js`. Per il ping serve il permesso *Menziona @everyone, @here e tutti i ruoli*, oppure ruoli menzionabili.
 
 ## Comandi Discord del servizio
 `/inizia servizio`, `/servizio pausa`, `/servizio riprendi`, `/fine servizio`, `/leaderboard servizio` e `/leaderboard personale`. Li gestisce il bot sull'hosting (`bot.js` con `comandi.js` e `servizio.js`): se è spento funzionano solo i pulsanti del portale. Le regole dei turni stanno in `servizio.js`, usato anche dal sito.

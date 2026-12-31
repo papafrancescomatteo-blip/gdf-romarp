@@ -4,16 +4,6 @@
 </header>
 
 <div class="card">
-  <h2>Supervisione allievi</h2>
-  <p class="sub">Link del modulo (es. Google Form) che i finanzieri trovano nel menu (Supervisione allievi) e in home.</p>
-  <form method="post" action="/impostazioni">
-    <input type="hidden" name="_csrf" value="<%= csrf %>">
-    <div class="row"><div><label>Link del modulo</label><input name="supervisioneUrl" value="<%= supervisioneUrl %>" placeholder="https://forms.gle/..."></div></div>
-    <button>Salva</button>
-  </form>
-</div>
-
-<div class="card">
   <h2>Ruoli Discord automatici</h2>
   <% if (!discordSync) { %><p class="flash err" style="margin:0 0 14px">Bot non collegato: su Render imposta <code>DISCORD_BOT_TOKEN</code> e <code>DISCORD_GUILD_ID</code>.</p><% } %>
   <p class="sub">Il portale tiene allineati i ruoli del server: il ruolo del grado (si imposta in <a href="/gradi">Gradi</a>), il ruolo base dei finanzieri e quelli dei provvedimenti. Cambiano da soli a ogni promozione, degradazione, provvedimento, revoca o scadenza. Incolla qui gli ID dei ruoli (su Discord: Impostazioni server → Ruoli → tasto destro → Copia ID, con la modalità sviluppatore attiva). Lascia vuoto per non gestire quel ruolo.</p>
@@ -49,6 +39,8 @@
   <form method="post" action="/impostazioni/canale">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <div class="row"><div><label for="canaleGestioni">Gestioni settimanali</label><input id="canaleGestioni" name="canaleGestioni" value="<%= canaleGestioni %>" inputmode="numeric"></div><div><label for="canaleProvvedimenti">Provvedimenti (vuoto = stesso canale)</label><input id="canaleProvvedimenti" name="canaleProvvedimenti" value="<%= canaleProvvedimenti %>" inputmode="numeric"></div></div>
+    <div class="row"><% canaliModuli.forEach(function(c){ %><div><label for="<%= c.k %>"><%= c.t %></label><input id="<%= c.k %>" name="<%= c.k %>" value="<%= c.v %>" inputmode="numeric"></div><% }) %></div>
+    <div class="row"><div><label for="ruoliSupervisione">Ruoli da avvisare per le supervisioni (ID separati da uno spazio)</label><input id="ruoliSupervisione" name="ruoliSupervisione" value="<%= ruoliSupervisione %>"></div></div>
     <button>Salva canali</button>
   </form>
 </div>

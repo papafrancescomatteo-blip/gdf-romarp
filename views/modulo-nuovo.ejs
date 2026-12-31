@@ -1,0 +1,44 @@
+<%- include('partials/header') %>
+<header class="pagehead">
+  <div>
+    <h1><%= def.nuovo %></h1>
+    <p class="sub"><%= def.sotto %> I campi con l'asterisco sono obbligatori.</p>
+  </div>
+  <a class="btn sec" href="/moduli/<%= chiave %>">Torna all'archivio</a>
+</header>
+
+<form method="post" action="/moduli/<%= chiave %>" class="card modulo" onsubmit="this.querySelector('.btn-big').disabled=true">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <% const tipi = { data: 'date', dataora: 'datetime-local', ora: 'time', numero: 'number' }; %>
+  <% def.gruppi.forEach(function(g){ %>
+  <fieldset class="gruppo">
+    <legend><%= g.t %></legend>
+    <div class="campi">
+    <% g.c.forEach(function(c){ const v = dati[c.k] || '', sug = c.s || (c.k === 'allievo' ? allievi : null); %>
+      <% if (c.x === 'multi' || c.x === 'scelta') { %>
+      <div class="scelte" role="<%= c.x === 'multi' ? 'group' : 'radiogroup' %>" aria-labelledby="t-<%= c.k %>">
+        <b id="t-<%= c.k %>"><%= c.n %><%= c.r ? ' *' : '' %></b>
+        <% c.o.forEach(function(o, i){ %>
+        <label><% if (c.x === 'multi') { %><input type="checkbox" name="<%= c.k %>_<%= i %>" value="1" <%= v.indexOf(o) >= 0 ? 'checked' : '' %>><% } else { %><input type="radio" name="<%= c.k %>" value="<%= o %>" <%= v === o ? 'checked' : '' %> required><% } %> <%= o %></label>
+        <% }) %>
+      </div>
+      <% } else { %>
+      <div class="<%= c.x === 'area' ? 'largo' : '' %>">
+        <label for="<%= c.k %>"><%= c.n %><%= c.r ? ' *' : '' %></label>
+        <% if (c.x === 'area') { %>
+        <textarea id="<%= c.k %>" name="<%= c.k %>" rows="<%= c.righe || 3 %>" maxlength="<%= c.max %>" <%= c.r ? 'required' : '' %>><%= v %></textarea>
+        <small class="muted"><%= c.aiuto ? c.aiuto + ' ' : '' %>Massimo <%= c.max %> caratteri.</small>
+        <% } else { %>
+        <input id="<%= c.k %>" name="<%= c.k %>" type="<%= tipi[c.x] || 'text' %>" value="<%= v %>" <% if (c.x === 'numero') { %>min="0" max="999"<% } else if (!c.x) { %>maxlength="<%= c.max || 200 %>"<% } %> <% if (sug) { %>list="s-<%= c.k %>" autocomplete="off"<% } %> <%= c.r ? 'required' : '' %>>
+        <% if (sug) { %><datalist id="s-<%= c.k %>"><% sug.forEach(function(x){ %><option value="<%= x %>"></option><% }) %></datalist><% } %>
+        <% } %>
+      </div>
+      <% } %>
+    <% }) %>
+    </div>
+  </fieldset>
+  <% }) %>
+  <p class="muted">Firma: <%= nomeCompleto(me) %><%= me.discordId ? ', con il tag Discord.' : '. Il tuo ID Discord non è collegato, quindi comparirà solo il nome.' %></p>
+  <button class="btn-big">Registra e invia</button>
+</form>
+<%- include('partials/footer') %>
