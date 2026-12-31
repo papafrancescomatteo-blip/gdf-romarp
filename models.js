@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const { Schema } = mongoose;
 
+// esiti delle gestioni settimanali: giudizio sulla settimana oppure decisione presa
 const ESITI = [
   'Eccellente',
   'Regolare',
@@ -8,6 +9,16 @@ const ESITI = [
   'Insufficiente',
   'Assente giustificato',
   'Assente ingiustificato',
+  'Avvertimento Inattività',
+  'Avvertimento+Messaggio DM',
+  'Degradazione',
+  'Inattività Concordata',
+  'Licenziamento',
+  'Messaggio DM',
+  'N/A',
+  'Nota di Merito',
+  'Promozione',
+  'Sospensione',
 ];
 
 const User = mongoose.model(

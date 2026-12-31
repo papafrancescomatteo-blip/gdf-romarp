@@ -11,6 +11,7 @@
     </div>
   </div>
   <div class="card scroll">
+    <p class="muted">L'esito viene scritto nella gestione e inviato su Discord. Per applicare davvero avvertimenti, sospensioni, promozioni, degradazioni o licenziamenti usa <a href="/provvedimenti">Provvedimenti</a>.</p>
     <p><button type="button" class="sec" id="proponi">Compila gli esiti vuoti con quelli consigliati</button></p>
     <table>
       <thead><tr><th>Finanziere</th><th>Ore</th><th>Esito</th><th>Note</th></tr></thead>
@@ -22,7 +23,7 @@
           <td><input type="number" min="0" step="0.5" name="voci[<%= u._id %>][ore]" value="<%= ore[u._id] || 0 %>" style="width:80px"></td>
           <td><select name="voci[<%= u._id %>][esito]" data-esito="<%= c ? c.esito : '' %>">
             <option value="">—</option>
-            <% ESITI.forEach(function(e){ %><option><%= e %></option><% }) %>
+            <% [['Giudizio', ESITI.slice(0, 6)], ['Decisione', ESITI.slice(6)]].forEach(function(x){ %><optgroup label="<%= x[0] %>"><% x[1].forEach(function(e){ %><option><%= e %></option><% }) %></optgroup><% }) %>
           </select><% if (c) { %><br><small class="muted">Consiglio: <%= c.titolo %></small><% } %></td>
           <td><input name="voci[<%= u._id %>][note]" maxlength="500" style="width:100%;min-width:180px"></td>
         </tr>

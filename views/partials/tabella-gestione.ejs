@@ -7,7 +7,7 @@
       <td><%= nomeCompleto(v.utente) %></td>
       <td><%= v.utente && v.utente.matricola ? v.utente.matricola : '—' %></td>
       <td><%= v.ore %></td>
-      <td><span class="tag <%= /ecc|reg/i.test(v.esito) ? 'ok' : (/ingiust|insuff/i.test(v.esito) ? 'sospensione' : 'avvertimento') %>"><%= v.esito %></span></td>
+      <td><span class="tag <%= /^(ecc|reg|nota|promo)/i.test(v.esito) ? 'ok' : /ingiust|insuff|^(degr|licen|sosp)/i.test(v.esito) ? 'sospensione' : /^(n\/a|mess|inattiv)/i.test(v.esito) ? '' : 'avvertimento' %>"><%= v.esito %></span></td>
       <td><%= v.note || '' %></td>
     </tr>
   <% }) %>
