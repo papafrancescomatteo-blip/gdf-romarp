@@ -14,6 +14,7 @@
     alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     scale: '<path d="M12 3v18M7 21h10M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/>',
+    mira: '<circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/>',
     plus: '<path d="M12 5v14M5 12h14"/>'
   };
   const tile = function(href, ico, t, sub, ext){ return '<a class="tile" href="' + href + '"' + (ext ? ' target="_blank" rel="noopener noreferrer"' : '') + '><svg viewBox="0 0 24 24" aria-hidden="true">' + I[ico] + '</svg><span><b>' + t + '</b><small>' + sub + '</small></span></a>'; };
@@ -58,8 +59,9 @@
 <div class="tiles">
   <%- tile('/sanzioni', 'scale', 'Portale sanzioni', 'Calcola la sanzione e fai il verbale') %>
   <%- tile('/direttive', 'doc', 'Direttive operative', nDirettive ? nDirettive + (nDirettive === 1 ? ' documento' : ' documenti') : 'Nessun documento') %>
-  <% if (supervisioneUrl) { %><%- tile(supervisioneUrl, 'form', 'Supervisione allievi', 'Apri il modulo di invio', true) %>
-  <% } else { %><div class="tile off"><svg viewBox="0 0 24 24" aria-hidden="true"><%- I.form %></svg><span><b>Supervisione allievi</b><small>Modulo non ancora configurato</small></span></div><% } %>
+  <%- tile('/moduli/interventi/nuovo', 'doc', 'Verbale di intervento', 'Compila e invia all\'archivio') %>
+  <%- tile('/moduli/arma/nuovo', 'mira', 'Uso dell\'arma', 'Report dopo ogni sparo') %>
+  <% if (puoSupervisionare(me)) { %><%- tile('/moduli/supervisioni/nuovo', 'id', 'Supervisione allievi', 'Invia la supervisione agli ufficiali') %><% } %>
   <%- tile('/provvedimenti', 'alert', 'I miei provvedimenti', provvedimenti.length ? provvedimenti.length + ' attivi' : 'Nessuno attivo') %>
 </div>
 
@@ -100,6 +102,9 @@
   <%- tile('/sanzioni', 'scale', 'Fai un verbale', 'Calcola la sanzione e registrala') %>
   <%- tile('/gestioni/nuova', 'week', 'Compila la gestione', 'Ore già calcolate dai turni') %>
   <%- tile('/provvedimenti', 'alert', 'Applica un provvedimento', 'Avvertimenti, sospensioni, promozioni') %>
+  <%- tile('/moduli/interventi/nuovo', 'doc', 'Verbale di intervento', 'Compila e invia all\'archivio') %>
+  <%- tile('/moduli/arma/nuovo', 'mira', 'Uso dell\'arma', 'Report dopo ogni sparo') %>
+  <%- tile('/moduli/supervisioni', 'id', 'Supervisione allievi', 'Valuta o registra') %>
 </div>
 
 <div class="stats">
@@ -112,10 +117,13 @@
 <div class="grid">
   <section class="card">
     <h2>Da fare</h2>
-    <% if (!nIngressi && !mancanti.length && !scadute.length) { %><p class="muted">Niente in sospeso.</p><% } else { %>
+    <% if (!nSupervisioni && !nIngressi && !mancanti.length && !scadute.length) { %><p class="muted">Niente in sospeso.</p><% } else { %>
     <ul class="righe">
       <% if (nIngressi) { %>
       <li><div><b><span class="n"><%= nIngressi %></span><%= nIngressi === 1 ? 'ingresso da approvare' : 'ingressi da approvare' %></b><small>Hanno il ruolo su Discord ma non un account.</small></div><a class="btn sec" href="/ingressi">Approva</a></li>
+      <% } %>
+      <% if (nSupervisioni) { %>
+      <li><div><b><span class="n"><%= nSupervisioni %></span><%= nSupervisioni === 1 ? 'supervisione da valutare' : 'supervisioni da valutare' %></b><small>Puoi accettare o rifiutare anche da Discord.</small></div><a class="btn sec" href="/moduli/supervisioni">Valuta</a></li>
       <% } %>
       <% if (scadute.length) { %>
       <li><div><b><span class="n"><%= scadute.length %></span><%= scadute.length === 1 ? 'provvedimento scaduto' : 'provvedimenti scaduti' %></b><small><%= scadute.map(function(p){ return nomeCompleto(p.utente); }).join(', ') %></small></div><a class="btn sec" href="/provvedimenti">Chiudi</a></li>

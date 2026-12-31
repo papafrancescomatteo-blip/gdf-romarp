@@ -1,0 +1,49 @@
+<%- include('partials/header') %>
+<div class="solo-stampa intesta"><b>Guardia di Finanza Roma RP</b><%= def.uno %> n. <%= m.numero %></div>
+<header class="pagehead">
+  <div>
+    <h1><%= def.uno %> <%= m.numero %></h1>
+    <p class="sub"><%= m.autoreNome %>, <%= dt(m.createdAt) %></p>
+  </div>
+  <button type="button" class="sec" onclick="print()">Stampa o salva PDF</button>
+  <a class="btn sec" href="/moduli/<%= chiave %>">Torna all'archivio</a>
+</header>
+
+<% if (def.valutata) { %>
+<div class="card">
+  <h2><%= m.stato === 'attesa' ? 'Da valutare' : m.stato === 'accettata' ? 'Accettata' : 'Rifiutata' %></h2>
+  <% if (m.stato !== 'attesa') { %><p>Da <%= m.decisoNome %>, <%= dt(m.decisoIl) %>.</p>
+  <% } else if (me.ruolo === 'ufficiale') { %>
+  <div class="gest no-stampa">
+    <% [['accettata', 'Accetta', ''], ['rifiutata', 'Rifiuta', 'danger']].forEach(function(x){ %>
+    <form method="post" action="/moduli/<%= chiave %>/<%= m._id %>/esito">
+      <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="esito" value="<%= x[0] %>">
+      <button class="<%= x[2] %>"><%= x[1] %></button>
+    </form>
+    <% }) %>
+  </div>
+  <% } else { %><p class="muted">Un ufficiale deve ancora accettarla o rifiutarla.</p><% } %>
+</div>
+<% } %>
+
+<% if (!m.inviatoDiscord) { %>
+<div class="flash err no-stampa">
+  Non inviato su Discord<%= m.erroreDiscord ? ': ' + m.erroreDiscord : '' %>.
+  <form method="post" action="/moduli/<%= chiave %>/<%= m._id %>/discord" style="margin-top:10px">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <button class="sec">Riprova l'invio</button>
+  </form>
+</div>
+<% } %>
+
+<div class="card">
+  <% def.gruppi.forEach(function(g){ %>
+  <section class="gruppo">
+    <h2><%= g.t %></h2>
+    <dl class="dati">
+      <% g.c.forEach(function(c){ %><div class="<%= c.x === 'area' ? 'largo' : '' %>"><dt><%= c.n %></dt><dd><%= valore(c, m.dati[c.k]) %></dd></div><% }) %>
+    </dl>
+  </section>
+  <% }) %>
+</div>
+<%- include('partials/footer') %>

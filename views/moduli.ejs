@@ -1,0 +1,31 @@
+<%- include('partials/header') %>
+<header class="pagehead">
+  <div>
+    <h1><%= def.titolo %></h1>
+    <p class="sub"><%= def.sotto %><%= me.ruolo === 'ufficiale' ? '' : ' Qui trovi solo quelli compilati da te.' %></p>
+  </div>
+  <a class="btn" href="/moduli/<%= chiave %>/nuovo"><%= def.nuovo %></a>
+</header>
+
+<% if (!lista.length) { %>
+<div class="vuoto"><b>Ancora niente in archivio</b><span>Quello che compili compare qui.</span></div>
+<% } else { %>
+<div class="card scroll">
+  <table>
+    <thead><tr><th>Numero</th><th>Registrato</th><th><%= def.valutata ? 'Allievo' : 'Oggetto' %></th><th>Compilato da</th><% if (def.valutata) { %><th>Esito</th><% } %><th>Discord</th></tr></thead>
+    <tbody>
+    <% lista.forEach(function(m){ %>
+      <tr>
+        <td class="nw"><a href="/moduli/<%= chiave %>/<%= m._id %>"><strong><%= m.numero %></strong></a></td>
+        <td class="nw"><%= dt(m.createdAt) %></td>
+        <td><%= def.riassunto(m.dati) %></td>
+        <td><%= m.autoreNome %></td>
+        <% if (def.valutata) { %><td><span class="tag <%= m.stato === 'accettata' ? 'ok' : m.stato === 'rifiutata' ? 'sospensione' : 'avvertimento' %>"><%= m.stato === 'attesa' ? 'Da valutare' : m.stato === 'accettata' ? 'Accettata' : 'Rifiutata' %></span></td><% } %>
+        <td><span class="tag <%= m.inviatoDiscord ? 'ok' : 'sospensione' %>"><%= m.inviatoDiscord ? 'Inviato' : 'Non inviato' %></span></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+</div>
+<% } %>
+<%- include('partials/footer') %>
